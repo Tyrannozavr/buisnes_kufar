@@ -113,6 +113,16 @@ class Settings(BaseSettings):
     RECAPTCHA_SITE_KEY: str = "6LdJHHorAAAAAG2JB9CyOtRQbPJWrxbdRPy0dMHO"  # Замените на ваш публичный ключ
     RECAPTCHA_MIN_SCORE: float = 0.5  # Минимальный балл для прохождения проверки
 
+    # Logging (файлы → /app/logging в контейнере, на хосте logs/backend)
+    # Сейчас INFO; позже можно LOG_LEVEL=ERROR
+    LOG_LEVEL: str = "INFO"
+    LOG_DIR: str = "logging"
+    LOG_BACKUP_DAYS: int = 14
+    # CRITICAL → Telegram (модуль app_logging.Notifications). Пока выключено.
+    LOG_CRITICAL_NOTIFY_ENABLED: bool = False
+    TELEGRAM_BOT_TOKEN: Optional[str] = None
+    TELEGRAM_CRITICAL_CHAT_ID: Optional[str] = None
+
     # S3-compatible storage (Cloudflare R2, MinIO, AWS S3)
     S3_ENDPOINT_URL: Optional[str] = None  # R2: https://<ACCOUNT_ID>.r2.cloudflarestorage.com, MinIO: http://minio:9000
     S3_PUBLIC_ENDPOINT_URL: Optional[str] = None  # Для presigned URL: адрес, доступный из браузера. Docker: http://localhost:9000

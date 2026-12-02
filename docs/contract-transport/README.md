@@ -3,11 +3,12 @@
 **Оригинал:** [`dev/+ТЗ_Договор на перевозку грузов 22.08.2026/`](../../dev/+ТЗ_Договор%20на%20перевозку%20грузов%2022.08.2026/)  
 **Сводный файл клиента:** `Документы/ТЗ_Договор на перевозку грузов.docx`  
 **Дата фиксации scope:** 22.08.2026  
-**Статус пакета:** ✅ **ЗАВЕРШЁН** (04.11.2026) — этапы 1–5 + ручная приёмка  
-**Сумма:** **80 000 ₽** (согласовано) — [payment-and-schedule.md](payment-and-schedule.md)  
+**Статус пакета:** ✅ **ЗАВЕРШЁН И ОПЛАЧЕН** (фиксация 02.12.2026) — этапы 1–5 + ручная приёмка  
+**Сумма:** **80 000 ₽** (оплачено полностью) — [payment-and-schedule.md](payment-and-schedule.md)  
 **Реализация:** этапы 1–5 ✅ · ручная приёмка 1–5 ✅  
-**Ветка:** `feature/contract-transport` · PR → `preprod`: https://github.com/Tyrannozavr/buisnes_kufar/pull/2  
-**Приёмка по шагам:** [manual-step-by-step-acceptance.md](manual-step-by-step-acceptance.md)
+**Ветка / baseline:** `feature/contract-transport` → `master` · https://github.com/Tyrannozavr/buisnes_kufar/pull/2  
+**Приёмка по шагам:** [manual-step-by-step-acceptance.md](manual-step-by-step-acceptance.md)  
+**Общий оплаченный baseline:** [../PAID_BASELINE.md](../PAID_BASELINE.md)
 
 Пакет, который в [ТЗ_Перевозчик](../carrier/README.md) был вынесен как «позже» — **сдан**.  
 **Не путать** с самим контуром перевозчика (поиск ТС, заявки, перевозки) и с MVP экспедиции в [ТЗ_15](../tz15/README.md).
@@ -53,7 +54,7 @@
 
 ## Цена
 
-**Согласовано: 80 000 ₽** (04.11.2026). Подробности — [payment-and-schedule.md](payment-and-schedule.md).
+**Оплачено: 80 000 ₽** (фиксация 02.12.2026). Подробности — [payment-and-schedule.md](payment-and-schedule.md).
 
 ---
 

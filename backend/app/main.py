@@ -17,10 +17,12 @@ from app.api.v1.router import api_router
 from app.api.celery.router import router as celery_router
 from app.core.config import settings
 from app.db.base import Base
+from app_logging.logger import logger, setup_logging
 
 # Import all schemas to ensure they are included in the OpenAPI schema
 
 load_dotenv()
+setup_logging()
 
 # Database setup
 engine = create_async_engine(settings.ASYNC_DATABASE_URL)
@@ -28,6 +30,9 @@ async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # После старта uvicorn — ещё раз вешаем файловые handlers (uvicorn мог сбросить)
+    setup_logging()
+    logger.info("Application startup: logging level=%s dir=%s", settings.LOG_LEVEL, settings.LOG_DIR)
     # Startup: создаём таблицы если их нет (bootstrap при пустой БД)
     print("🔧 Creating database tables...")
     async with engine.begin() as conn:
@@ -41,8 +46,10 @@ async def lifespan(app: FastAPI):
             print(f"✅ S3 bucket ready: {settings.S3_BUCKET}")
         except Exception as e:
             print(f"⚠️ S3 bucket ensure failed: {e}")
+            logger.error("S3 bucket ensure failed: %s", e)
     yield
     # Shutdown
+    logger.info("Application shutdown")
     print("🔄 Disposing database engine...")
     await engine.dispose()
 
@@ -269,7 +276,8 @@ app.mount("/uploads", StaticFiles(directory=uploads_dir), name="uploads")
 @app.get("/", response_class=HTMLResponse)
 async def root(request: Request):
     """Returns a beautiful HTML page with links to /docs and /admin"""
-    return templates.TemplateResponse("index.html", {"request": request})
+    # Starlette ≥0.37: TemplateResponse(request, name, context=...)
+    return templates.TemplateResponse(request, "index.html")
 
 
 DEV_REDIRECT_URL = os.getenv("DEV_REDIRECT_URL", "http://localhost:3000")

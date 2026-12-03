@@ -21,6 +21,13 @@ import type {
 	ContractConditionTemplateUpdate,
 } from "~/types/contractConditionTemplate"
 import type { CompanyContractListResponse } from "~/types/companyContract"
+import type { DocumentContextResponse } from "~/types/documentContext"
+import type {
+	TransportDocumentItem,
+	TransportDocumentListResponse,
+	TransportDocumentType,
+	TransportDocumentUpdatePayload,
+} from "~/types/transportDocument"
 import { normalizeApiPath } from "~/utils/normalize";
 
 export const usePurchasesApi = () => {
@@ -93,6 +100,10 @@ export const usePurchasesApi = () => {
 		} catch (error) {
 			console.log("ERROR GET DEAL BY ID: ", error)
 		}
+	}
+
+	const getDocumentContext = async (deal_id: number): Promise<DocumentContextResponse> => {
+		return await $api.get(normalizeApiPath(API_URLS.GET_DOCUMENT_CONTEXT(deal_id)))
 	}
 
 	const getDealsByIds = async (
@@ -205,6 +216,112 @@ export const usePurchasesApi = () => {
 			console.error("ERROR createTransportContract:", error)
 			throw error
 		}
+	}
+
+	const listTransportDocuments = async (
+		carrierCompanyId: number,
+		docType: TransportDocumentType,
+	): Promise<TransportDocumentListResponse> => {
+		return await $api.get(normalizeApiPath(API_URLS.GET_TRANSPORT_DOCUMENTS), {
+			query: { carrier_company_id: carrierCompanyId, doc_type: docType },
+		})
+	}
+
+	const createTransportDocument = async (payload: {
+		doc_type: TransportDocumentType
+		carrier_company_id: number
+		number?: string
+		date?: string
+		parent_id?: number
+		deal_id?: number
+	}): Promise<TransportDocumentItem> => {
+		return await $api.post(
+			normalizeApiPath(API_URLS.CREATE_TRANSPORT_DOCUMENT),
+			payload,
+		)
+	}
+
+	const bindTransportDocument = async (
+		dealId: number,
+		documentId: number,
+	): Promise<TransportDocumentItem> => {
+		return await $api.post(
+			normalizeApiPath(API_URLS.BIND_TRANSPORT_DOCUMENT(dealId)),
+			{ document_id: documentId },
+		)
+	}
+
+	const listDealTransportDocuments = async (
+		dealId: number,
+	): Promise<TransportDocumentListResponse> => {
+		return await $api.get(
+			normalizeApiPath(API_URLS.GET_DEAL_TRANSPORT_DOCUMENTS(dealId)),
+		)
+	}
+
+	const listDealFillAddresses = async (
+		dealId: number,
+		params?: { party?: 'buyer' | 'seller'; kind?: 'loading' | 'receiving' },
+	): Promise<Array<{ id: number; company_id: number; kind: string; address: string; is_default: boolean }>> => {
+		const { useDocumentContextStore } = await import('~/stores/documentContext')
+		const cached = useDocumentContextStore().fillAddresses(
+			dealId,
+			params?.party || 'buyer',
+			params?.kind || 'receiving',
+		)
+		if (cached !== null) return cached
+		return await $api.get(
+			normalizeApiPath(API_URLS.GET_DEAL_FILL_ADDRESSES(dealId)),
+			{
+				query: {
+					party: params?.party || 'buyer',
+					kind: params?.kind || 'receiving',
+				},
+			},
+		)
+	}
+
+	const getTransportDocument = async (
+		documentId: number,
+	): Promise<TransportDocumentItem> => {
+		const { useDocumentContextStore } = await import('~/stores/documentContext')
+		const store = useDocumentContextStore()
+		const cached = store.transportDocument(documentId)
+		if (cached) return cached
+		const doc = await $api.get(
+			normalizeApiPath(API_URLS.GET_TRANSPORT_DOCUMENT(documentId)),
+		) as TransportDocumentItem
+		store.rememberTransportDocument(doc)
+		return doc
+	}
+
+	const updateTransportDocument = async (
+		documentId: number,
+		payload: TransportDocumentUpdatePayload,
+	): Promise<TransportDocumentItem> => {
+		const doc = await $api.patch(
+			normalizeApiPath(API_URLS.GET_TRANSPORT_DOCUMENT(documentId)),
+			payload,
+		) as TransportDocumentItem
+		const { useDocumentContextStore } = await import('~/stores/documentContext')
+		useDocumentContextStore().rememberTransportDocument(doc)
+		return doc
+	}
+
+	const listMyCarriers = async (
+		page = 1,
+		perPage = 100,
+	): Promise<{ id: number; name: string }[]> => {
+		const response = await $api.get(normalizeApiPath(API_URLS.GET_MY_CARRIERS), {
+			query: { page, per_page: perPage },
+		})
+		const rows = (response?.data ?? response ?? []) as Record<string, unknown>[]
+		return rows.map((row) => ({
+			id: Number(row.id),
+			name: String(
+				row.full_name || row.fullName || row.name || `Организация #${row.id}`,
+			),
+		}))
 	}
 
 	const createClosingDocument = async (
@@ -589,10 +706,19 @@ export const usePurchasesApi = () => {
 		getBuyerDeals,
 		getSellerDeals,
 		getDealById,
+		getDocumentContext,
 		getDealsByIds,
 		updateDealById,
 		createBill,
 		createTransportContract,
+		listTransportDocuments,
+		createTransportDocument,
+		bindTransportDocument,
+		listDealTransportDocuments,
+		listDealFillAddresses,
+		getTransportDocument,
+		updateTransportDocument,
+		listMyCarriers,
 		createClosingDocument,
 		getCompanyContracts,
 		getCompanyContractNextNumber,

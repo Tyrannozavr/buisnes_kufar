@@ -55,6 +55,20 @@ class Settings(BaseSettings):
 
     BASE_FILES_URL: str = "http://localhost:8000"
 
+    def public_file_url(self, relative_path: str | None) -> str | None:
+        """URL файла для браузера. Через nginx раздаётся /uploads — относительный путь надёжнее, чем localhost:8000."""
+        if not relative_path:
+            return None
+        path = "/" + str(relative_path).lstrip("/")
+        base = (self.BASE_FILES_URL or "").rstrip("/")
+        # Dev/docker: backend порт снаружи недоступен/не тот — отдаём same-origin /uploads/...
+        if not base or any(
+            host in base
+            for host in ("localhost:8000", "127.0.0.1:8000", "backend:8000", "0.0.0.0:8000")
+        ):
+            return path
+        return f"{base}{path}"
+
     # CORS настройки
     BACKEND_CORS_ORIGINS: list[str] = [
         # Production домены
@@ -98,6 +112,16 @@ class Settings(BaseSettings):
     RECAPTCHA_SECRET_KEY: str = "6LdJHHorAAAAAEUE2R1s_QsmJPLR0PSCPnB1_TQy"  # Замените на ваш секретный ключ
     RECAPTCHA_SITE_KEY: str = "6LdJHHorAAAAAG2JB9CyOtRQbPJWrxbdRPy0dMHO"  # Замените на ваш публичный ключ
     RECAPTCHA_MIN_SCORE: float = 0.5  # Минимальный балл для прохождения проверки
+
+    # Logging (файлы → /app/logging в контейнере, на хосте logs/backend)
+    # Сейчас INFO; позже можно LOG_LEVEL=ERROR
+    LOG_LEVEL: str = "INFO"
+    LOG_DIR: str = "logging"
+    LOG_BACKUP_DAYS: int = 14
+    # CRITICAL → Telegram (модуль app_logging.Notifications). Пока выключено.
+    LOG_CRITICAL_NOTIFY_ENABLED: bool = False
+    TELEGRAM_BOT_TOKEN: Optional[str] = None
+    TELEGRAM_CRITICAL_CHAT_ID: Optional[str] = None
 
     # S3-compatible storage (Cloudflare R2, MinIO, AWS S3)
     S3_ENDPOINT_URL: Optional[str] = None  # R2: https://<ACCOUNT_ID>.r2.cloudflarestorage.com, MinIO: http://minio:9000

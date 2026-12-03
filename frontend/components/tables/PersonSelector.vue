@@ -3,6 +3,8 @@ import type { SelectMenuItem } from '@nuxt/ui';
 import { getMyCompanyQuery } from '~/queries/companyOwner';
 import type { OfficialsResponse } from '~/types/dealResponse';
 import type { Official } from '~/types/dealState';
+import { useDocumentContextStore } from '~/stores/documentContext'
+import { useUserStore } from '~/stores/user'
 
 const OWNER_POSITION = 'owner'
 const OWNER_POSITION_LABEL = 'Владелец'
@@ -18,7 +20,16 @@ const emit = defineEmits<{
 	(e: 'addPerson', value: Official): void
 }>()
 
-const { data: myCompany } = useQuery(getMyCompanyQuery())
+const documentContext = useDocumentContextStore()
+const userStore = useUserStore()
+const contextParty = computed(() =>
+	userStore.companyId ? documentContext.partyByCompanyId(userStore.companyId) : null,
+)
+
+const { data: myCompany } = useQuery(() => ({
+	...getMyCompanyQuery(),
+	enabled: contextParty.value == null,
+}))
 
 const isOwnerOfficial = (person: OfficialsResponse) => person.position === OWNER_POSITION
 
@@ -43,7 +54,7 @@ const mapOfficialToOption = (person: OfficialsResponse): SelectMenuItem => {
 }
 
 const personsOptions = computed<SelectMenuItem[]>(() => {
-	const officials = myCompany.value?.officials ?? []
+	const officials = (contextParty.value?.officials ?? myCompany.value?.officials ?? []) as OfficialsResponse[]
 	const filteredOfficials = isBase
 		? officials.filter((person) => person.is_base || isOwnerOfficial(person))
 		: officials

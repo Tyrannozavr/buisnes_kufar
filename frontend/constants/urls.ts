@@ -7,13 +7,33 @@ export const API_URLS = {
 	GET_BUYER_DEALS: "/api/v1/purchases/buyer/deals",
 	GET_SELLER_DEALS: "/api/v1/purchases/seller/deals",
 	GET_DEAL_BY_ID: (deal_id: number) => `/api/v1/purchases/deals/${deal_id}`, //работает с последней версией сделки
+	/** Общие реквизиты бланков заказа: один раз на открытие редактора */
+	GET_DOCUMENT_CONTEXT: (deal_id: number) => `/api/v1/purchases/deals/${deal_id}/document-context`,
 	GET_DEALS_BY_IDS: "/api/v1/purchases/deals/by-ids",
 	PUT_DEAL_BY_ID: (deal_id: number) => `/api/v1/purchases/deals/${deal_id}`, //работает с последней версией сделки
 	CREATE_BILL: (deal_id: number) => `/api/v1/purchases/deals/${deal_id}/bill`,
 	CREATE_TRANSPORT_CONTRACT: (deal_id: number) =>
 		`/api/v1/purchases/deals/${deal_id}/transport-contract`,
+	/** §1.2 реестр документов перевозки */
+	GET_TRANSPORT_DOCUMENTS: "/api/v1/purchases/transport-documents",
+	CREATE_TRANSPORT_DOCUMENT: "/api/v1/purchases/transport-documents",
+	GET_TRANSPORT_DOCUMENT: (document_id: number) =>
+		`/api/v1/purchases/transport-documents/${document_id}`,
+	/** DOC/PDF бланка перевозки из payload_json (python-docx + Gotenberg) */
+	DOWNLOAD_TRANSPORT_DOCUMENT_DOCX: (document_id: number) =>
+		`/api/v1/purchases/transport-documents/${document_id}/document.docx`,
+	DOWNLOAD_TRANSPORT_DOCUMENT_PDF: (document_id: number) =>
+		`/api/v1/purchases/transport-documents/${document_id}/document.pdf`,
+	BIND_TRANSPORT_DOCUMENT: (deal_id: number) =>
+		`/api/v1/purchases/deals/${deal_id}/transport-documents/bind`,
+	GET_DEAL_TRANSPORT_DOCUMENTS: (deal_id: number) =>
+		`/api/v1/purchases/deals/${deal_id}/transport-documents`,
+	/** §5.1 — адреса ЛК стороны сделки (места приёма покупателя и т.п.) */
+	GET_DEAL_FILL_ADDRESSES: (deal_id: number) =>
+		`/api/v1/purchases/deals/${deal_id}/fill-addresses`,
 	CREATE_CLOSING_DOCUMENT: (deal_id: number) =>
 		`/api/v1/purchases/deals/${deal_id}/closing-document`,
+	GET_MY_CARRIERS: "/api/v1/company/me/carriers",
 
 	/** GET — договоры (ЛК «Договоры»); query counterparty_company_id опционален */
 	GET_COMPANY_CONTRACTS: "/api/v1/purchases/company-contracts",

@@ -4,6 +4,8 @@ import type { OfficialsResponse } from '~/types/dealResponse'
 import type { OfficialBill } from '~/types/bill'
 import type { Company as DealCompany } from '~/types/dealState'
 import { useUserStore } from '~/stores/user'
+import { useDocumentContextStore } from '~/stores/documentContext'
+import type { DocumentContextParty } from '~/types/documentContext'
 import type { CompanyFillAddress } from '~/types/fillAddress'
 
 const OWNER_POSITION = 'owner'
@@ -94,15 +96,56 @@ const pickDefaultFillAddress = (
  * Загрузка актуальных реквизитов компании из ЛК для бланка счёта.
  * Адреса из «Данные заполнения» подставляются в productionAddress.
  */
+const partyFromContext = (
+	cached: DocumentContextParty,
+	fillKind: 'loading' | 'receiving',
+): { party: DealCompany; officials: OfficialBill[] } => {
+	const company = {
+		id: cached.company_id,
+		name: cached.name,
+		type: cached.type,
+		full_name: cached.full_name,
+		phone: cached.phone,
+		email: cached.email,
+		legal_address: cached.legal_address,
+		production_address: cached.production_address,
+		index: cached.index,
+		inn: cached.inn,
+		kpp: cached.kpp,
+		ogrn: cached.ogrn,
+		current_account_number: cached.current_account_number,
+		correspondent_bank_account: cached.correspondent_bank_account,
+		bank_name: cached.bank_name,
+		bic: cached.bic,
+		vat_rate: cached.vat_rate,
+		officials: cached.officials,
+	} as CompanyResponse
+	const party = mapCompanyResponseToDealParty(company)
+	const addresses = (cached.fill_addresses ?? []) as CompanyFillAddress[]
+	const fillAddr = pickDefaultFillAddress(addresses, fillKind)
+	if (fillAddr) party.productionAddress = fillAddr
+	return {
+		party,
+		officials: mapCompanyOfficialsToBill((cached.officials ?? []) as OfficialsResponse[]),
+	}
+}
+
 export function useCompanyBillRequisites(companyId?: MaybeRef<number | undefined>) {
 	const userStore = useUserStore()
+	const documentContext = useDocumentContextStore()
 
 	const loadBillRequisites = async (
 		forCompanyId?: number,
 		opts?: { fillKind?: 'loading' | 'receiving' },
 	): Promise<{ party: DealCompany; officials: OfficialBill[] } | null> => {
 		const targetId = forCompanyId ?? unref(companyId) ?? userStore.companyId
-		if (!targetId || targetId !== userStore.companyId) return null
+		if (!targetId) return null
+
+		const fillKind = opts?.fillKind ?? 'loading'
+		const cached = documentContext.partyByCompanyId(targetId)
+		if (cached) return partyFromContext(cached, fillKind)
+
+		if (targetId !== userStore.companyId) return null
 
 		try {
 			const company = await getMyCompany()

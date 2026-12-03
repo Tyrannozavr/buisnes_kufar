@@ -167,6 +167,7 @@ import CreateBillFromSalesDialogs from '~/components/EditorMenu/CreateBillFromSa
 import { Editor } from '~/constants/keys'
 import A4Page from '~/components/ui/A4-page.vue'
 import { useDeals } from '~/composables/useDeals'
+import { useDocumentContextStore } from '~/stores/documentContext'
 import { useCreateBillFromSales } from '~/composables/useCreateBillFromSales'
 import { useRouter } from 'vue-router'
 import {
@@ -216,6 +217,7 @@ if (import.meta.client) {
 const isDisabled = useTypedState(Editor.IS_DISABLED, () => ref(true))
 const loadDealTrigger = useTypedState(Editor.LOAD_DEAL_TRIGGER, () => ref(0))
 const { ensureDealLoaded, findDeal } = useDeals()
+const documentContext = useDocumentContextStore()
 const { startCreateBillByDealId, isBusy: isCreateBillBusy } = useCreateBillFromSales()
 
 const currentTabId = () => String(activeTab.value ?? '') as EditorTabId
@@ -229,6 +231,13 @@ const loadEditorDeal = async (id: number): Promise<void> => {
 		return
 	}
 	const ok = await ensureDealLoaded(id)
+	if (ok) {
+		try {
+			await documentContext.load(id, { force: true })
+		} catch (error) {
+			console.error('document context:', error)
+		}
+	}
 	dealLoadFailed.value = !ok
 	dealLoadPending.value = false
 	if (ok) {

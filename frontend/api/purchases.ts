@@ -21,6 +21,7 @@ import type {
 	ContractConditionTemplateUpdate,
 } from "~/types/contractConditionTemplate"
 import type { CompanyContractListResponse } from "~/types/companyContract"
+import type { DocumentContextResponse } from "~/types/documentContext"
 import type {
 	TransportDocumentItem,
 	TransportDocumentListResponse,
@@ -99,6 +100,10 @@ export const usePurchasesApi = () => {
 		} catch (error) {
 			console.log("ERROR GET DEAL BY ID: ", error)
 		}
+	}
+
+	const getDocumentContext = async (deal_id: number): Promise<DocumentContextResponse> => {
+		return await $api.get(normalizeApiPath(API_URLS.GET_DOCUMENT_CONTEXT(deal_id)))
 	}
 
 	const getDealsByIds = async (
@@ -258,6 +263,13 @@ export const usePurchasesApi = () => {
 		dealId: number,
 		params?: { party?: 'buyer' | 'seller'; kind?: 'loading' | 'receiving' },
 	): Promise<Array<{ id: number; company_id: number; kind: string; address: string; is_default: boolean }>> => {
+		const { useDocumentContextStore } = await import('~/stores/documentContext')
+		const cached = useDocumentContextStore().fillAddresses(
+			dealId,
+			params?.party || 'buyer',
+			params?.kind || 'receiving',
+		)
+		if (cached !== null) return cached
 		return await $api.get(
 			normalizeApiPath(API_URLS.GET_DEAL_FILL_ADDRESSES(dealId)),
 			{
@@ -272,19 +284,28 @@ export const usePurchasesApi = () => {
 	const getTransportDocument = async (
 		documentId: number,
 	): Promise<TransportDocumentItem> => {
-		return await $api.get(
+		const { useDocumentContextStore } = await import('~/stores/documentContext')
+		const store = useDocumentContextStore()
+		const cached = store.transportDocument(documentId)
+		if (cached) return cached
+		const doc = await $api.get(
 			normalizeApiPath(API_URLS.GET_TRANSPORT_DOCUMENT(documentId)),
-		)
+		) as TransportDocumentItem
+		store.rememberTransportDocument(doc)
+		return doc
 	}
 
 	const updateTransportDocument = async (
 		documentId: number,
 		payload: TransportDocumentUpdatePayload,
 	): Promise<TransportDocumentItem> => {
-		return await $api.patch(
+		const doc = await $api.patch(
 			normalizeApiPath(API_URLS.GET_TRANSPORT_DOCUMENT(documentId)),
 			payload,
-		)
+		) as TransportDocumentItem
+		const { useDocumentContextStore } = await import('~/stores/documentContext')
+		useDocumentContextStore().rememberTransportDocument(doc)
+		return doc
 	}
 
 	const listMyCarriers = async (
@@ -685,6 +706,7 @@ export const usePurchasesApi = () => {
 		getBuyerDeals,
 		getSellerDeals,
 		getDealById,
+		getDocumentContext,
 		getDealsByIds,
 		updateDealById,
 		createBill,

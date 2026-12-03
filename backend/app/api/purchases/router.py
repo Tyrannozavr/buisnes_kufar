@@ -45,6 +45,8 @@ from app.api.purchases.schemas import (
     DealChangeReviewResponse,
 )
 from app.api.purchases.schemas import DealStatus
+from app.api.purchases.schemas.document_context import DocumentContextResponse
+from app.api.purchases.services.document_context import DocumentContextService
 from app.api.purchases.deal_docx_context import build_deal_docx_context
 from app.api.purchases.services.docx_template_service import (
 	BILL_CONTRACT_DOCX_FILENAME,
@@ -411,6 +413,32 @@ async def get_deal(
         raise HTTPException(status_code=404, detail="Deal not found")
     
     return deal
+
+
+@router.get(
+	"/deals/{deal_id}/document-context",
+	response_model=DocumentContextResponse,
+	tags=["deals", "documents"],
+	summary="Общие данные бланков заказа (стороны, адреса, документы перевозки)",
+)
+async def get_deal_document_context(
+	deal_id: int,
+	db: async_db_dep,
+	current_user: Annotated[User, Depends(get_current_user)],
+	deal_service: deal_service_dep_annotated,
+):
+	"""
+	Один пакет на заказ: реквизиты продавца и покупателя, их должностные лица
+	и адреса заполнения, перевозчики документов перевозки и сами эти документы.
+	Редактор забирает его один раз и дальше переключает бланки без новых запросов.
+	"""
+	company = await deal_service.get_company_by_user_id(current_user.id)
+	if not company:
+		raise HTTPException(status_code=404, detail="Company not found for this user")
+	context = await DocumentContextService(db).get_for_deal(deal_id, company.id)
+	if not context:
+		raise HTTPException(status_code=404, detail="Deal not found")
+	return context
 
 
 @router.put(

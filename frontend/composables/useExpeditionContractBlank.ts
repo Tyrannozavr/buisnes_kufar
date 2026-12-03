@@ -11,8 +11,7 @@ import {
 import { partyFromCompany, YELLOW_INPUT_CLASS } from '~/utils/carriageParty'
 import { usePurchasesApi } from '~/api/purchases'
 import { useDeals } from '~/composables/useDeals'
-import { getMyCompany } from '~/api/companyOwner'
-import { useCompaniesApi } from '~/api/companies'
+import { useDocumentParty } from '~/composables/useDocumentParty'
 
 const documentId = ref<number | null>(null)
 const number = ref('')
@@ -31,7 +30,7 @@ export function useExpeditionContractBlank() {
 	const toast = useToast()
 	const purchasesApi = usePurchasesApi()
 	const { findDeal } = useDeals()
-	const { getCompanyById } = useCompaniesApi()
+	const { companyRecord, myCompanyRecord } = useDocumentParty()
 	const loadDealTrigger = useTypedState(Editor.LOAD_DEAL_TRIGGER, () => ref(0))
 	const isDisabled = useTypedState(Editor.IS_DISABLED, () => ref(true))
 	const slotRevision = useTypedState(Editor.EXPEDITION_CONTRACT_SLOT_REVISION, () => ref(0))
@@ -155,17 +154,9 @@ export function useExpeditionContractBlank() {
 		loading.value = true
 		try {
 			const doc = await purchasesApi.getTransportDocument(documentId.value)
-			const owner = await getMyCompany()
-			let forwarderCompany: Record<string, any> | null = null
-			try {
-				forwarderCompany = (await getCompanyById(
-					doc.carrier_company_id,
-					false,
-				)) as Record<string, any>
-			} catch {
-				forwarderCompany = null
-			}
-			client.value = partyFromCompany(owner as Record<string, any>)
+			const owner = await myCompanyRecord()
+			const forwarderCompany = await companyRecord(doc.carrier_company_id)
+			client.value = partyFromCompany(owner)
 			forwarder.value = partyFromCompany(forwarderCompany)
 			if (!city.value) city.value = client.value.city || city.value
 			if (!bodyHtml.value?.trim()) bodyHtml.value = DEFAULT_EXPEDITION_CONTRACT_BODY

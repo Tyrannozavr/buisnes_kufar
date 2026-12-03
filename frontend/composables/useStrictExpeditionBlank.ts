@@ -16,7 +16,8 @@ import {
 import { RED_READONLY_CLASS } from '~/utils/carriageParty'
 import { usePurchasesApi } from '~/api/purchases'
 import { useDeals } from '~/composables/useDeals'
-import { useCompaniesApi } from '~/api/companies'
+import { useDocumentParty } from '~/composables/useDocumentParty'
+import { useDocumentContextStore } from '~/stores/documentContext'
 import { useProductsApi } from '~/api/products'
 import { useTransportApi } from '~/api/transport'
 import type { Company } from '~/types/dealState'
@@ -76,7 +77,8 @@ export function useStrictExpeditionBlank() {
 	const purchasesApi = usePurchasesApi()
 	const transportApi = useTransportApi()
 	const productsApi = useProductsApi()
-	const { getCompanyById } = useCompaniesApi()
+	const { companyRecord } = useDocumentParty()
+	const documentContext = useDocumentContextStore()
 	const { findDeal } = useDeals()
 	const loadDealTrigger = useTypedState(Editor.LOAD_DEAL_TRIGGER, () => ref(0))
 	const isDisabled = useTypedState(Editor.IS_DISABLED, () => ref(true))
@@ -200,10 +202,13 @@ export function useStrictExpeditionBlank() {
 	const listBuyerReceivingAddresses = async (): Promise<string[]> => {
 		if (!dealId.value) return []
 		try {
-			const rows = await purchasesApi.listDealFillAddresses(dealId.value, {
-				party: 'buyer',
-				kind: 'receiving',
-			})
+			const cached = documentContext.fillAddresses(dealId.value, 'buyer', 'receiving')
+			const rows = cached !== null
+				? cached
+				: await purchasesApi.listDealFillAddresses(dealId.value, {
+					party: 'buyer',
+					kind: 'receiving',
+				})
 			const sorted = [...(rows || [])].sort(
 				(a, b) => Number(Boolean(b.is_default)) - Number(Boolean(a.is_default)),
 			)
@@ -250,28 +255,10 @@ export function useStrictExpeditionBlank() {
 			const seller = deal?.seller
 			const buyer = deal?.buyer
 
-			let forwarderCompany: Record<string, any> | null = null
-			try {
-				forwarderCompany = (await getCompanyById(
-					doc.carrier_company_id,
-					false,
-				)) as Record<string, any>
-			} catch {
-				forwarderCompany = null
-			}
-
-			let sellerCompany: Record<string, any> | null = null
-			const sellerCompanyId = seller?.companyId
-			if (sellerCompanyId) {
-				try {
-					sellerCompany = (await getCompanyById(
-						sellerCompanyId,
-						false,
-					)) as Record<string, any>
-				} catch {
-					sellerCompany = null
-				}
-			}
+			const forwarderCompany = await companyRecord(doc.carrier_company_id)
+			const sellerCompany = seller?.companyId
+				? await companyRecord(seller.companyId)
+				: null
 
 			const next = emptyStrictExpeditionPayload()
 			// Реквизиты сторон — из карточек компаний (с officials), fallback на снимок сделки

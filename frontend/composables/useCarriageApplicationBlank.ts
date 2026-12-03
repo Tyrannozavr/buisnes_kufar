@@ -14,8 +14,7 @@ import {
 import { usePurchasesApi } from '~/api/purchases'
 import { useTransportApi } from '~/api/transport'
 import { useDeals } from '~/composables/useDeals'
-import { getMyCompany } from '~/api/companyOwner'
-import { useCompaniesApi } from '~/api/companies'
+import { useDocumentParty } from '~/composables/useDocumentParty'
 import {
 	formatCompanyRecipientLine,
 	formatLegalAddressForParty,
@@ -111,7 +110,7 @@ export function useCarriageApplicationBlank() {
 	const purchasesApi = usePurchasesApi()
 	const transportApi = useTransportApi()
 	const { findDeal } = useDeals()
-	const { getCompanyById } = useCompaniesApi()
+	const { companyRecord, myCompanyRecord } = useDocumentParty()
 	const loadDealTrigger = useTypedState(Editor.LOAD_DEAL_TRIGGER, () => ref(0))
 	const isDisabled = useTypedState(Editor.IS_DISABLED, () => ref(true))
 	const slotRevision = useTypedState(Editor.CARRIAGE_APPLICATION_SLOT_REVISION, () => ref(0))
@@ -277,17 +276,9 @@ export function useCarriageApplicationBlank() {
 		loading.value = true
 		try {
 			const doc = await purchasesApi.getTransportDocument(documentId.value)
-			const owner = await getMyCompany()
-			let carrierCompany: Record<string, any> | null = null
-			try {
-				carrierCompany = (await getCompanyById(doc.carrier_company_id, false)) as Record<
-					string,
-					any
-				>
-			} catch {
-				carrierCompany = null
-			}
-			customer.value = partyFromCompany(owner as Record<string, any>)
+			const owner = await myCompanyRecord()
+			const carrierCompany = await companyRecord(doc.carrier_company_id)
+			customer.value = partyFromCompany(owner)
 			carrier.value = partyFromCompany(carrierCompany)
 			if (!extraTermsHtml.value?.trim()) {
 				extraTermsHtml.value = DEFAULT_CARRIAGE_APPLICATION_EXTRA_TERMS

@@ -7,6 +7,8 @@ export const API_URLS = {
 	GET_BUYER_DEALS: "/api/v1/purchases/buyer/deals",
 	GET_SELLER_DEALS: "/api/v1/purchases/seller/deals",
 	GET_DEAL_BY_ID: (deal_id: number) => `/api/v1/purchases/deals/${deal_id}`, //работает с последней версией сделки
+	/** Общие реквизиты бланков заказа: один раз на открытие редактора */
+	GET_DOCUMENT_CONTEXT: (deal_id: number) => `/api/v1/purchases/deals/${deal_id}/document-context`,
 	GET_DEALS_BY_IDS: "/api/v1/purchases/deals/by-ids",
 	PUT_DEAL_BY_ID: (deal_id: number) => `/api/v1/purchases/deals/${deal_id}`, //работает с последней версией сделки
 	CREATE_BILL: (deal_id: number) => `/api/v1/purchases/deals/${deal_id}/bill`,

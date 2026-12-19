@@ -341,22 +341,25 @@ const handleClose = () => {
               </UButton>
             </div>
 
-            <div v-for="(char, index) in formData.characteristics" :key="index" class="grid grid-cols-5 gap-4 items-center">
+            <div v-for="(char, index) in formData.characteristics" :key="index"
+              class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-3">
               <UInput
                 v-model="char.name"
                 placeholder="Название характеристики"
-                class="col-span-2"
+                class="w-full min-w-0"
               />
               <UInput
                 v-model="char.value"
                 placeholder="Значение характеристики"
-                class="col-span-2"
+                class="w-full min-w-0"
               />
               <UButton
                 type="button"
                 color="error"
                 variant="soft"
                 icon="i-heroicons-trash"
+                class="size-8 justify-center"
+                :aria-label="`Удалить характеристику ${index + 1}`"
                 @click="removeCharacteristic(index)"
               />
             </div>

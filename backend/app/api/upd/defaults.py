@@ -89,6 +89,14 @@ async def invoice_items(db: AsyncSession, order: Order) -> list[Item]:
 
 
 async def build_response(db: AsyncSession, order: Order, entry: dict, seller_view: bool) -> UpdResponse:
+    payload = entry.get("payload") or {}
+    visible = payload if seller_view else payload.get("sent", {})
+    saved = visible.get("document")
+    # Смена прайса не должна блокировать чтение уже сохранённого бланка.
+    if saved and (not seller_view or any(i.price is None for i in order.order_items)):
+        items = Doc.model_validate(saved).items
+    else:
+        items = await invoice_items(db, order)
     seller = order.seller_company
     loading = await addresses(db, seller.id, FillAddressKind.LOADING)
     receiving = await addresses(db, order.buyer_company_id, FillAddressKind.RECEIVING)
@@ -107,12 +115,10 @@ async def build_response(db: AsyncSession, order: Order, entry: dict, seller_vie
         director=director, accountant="" if is_ip else roles.get("accountant", director),
         is_ip=is_ip, ogrnip=f"{seller.ogrn}/{seller.registration_date:%d.%m.%Y}" if is_ip and seller.ogrn else "",
         contract=f"Договор поставки №{number}" + (f" от {when:%d.%m.%Y}" if when else "") if number else "",
-        transport=await transport(db, order), items=await invoice_items(db, order),
+        transport=await transport(db, order), items=items,
     )
-    payload = entry.get("payload") or {}
-    visible = payload if seller_view else payload.get("sent", {})
     return UpdResponse(
-        document=visible.get("document") or defaults, defaults=defaults, can_edit=seller_view,
+        document=saved or defaults, defaults=defaults, can_edit=seller_view,
         loading_addresses=loading if seller_view else [],
         receiving_addresses=receiving if seller_view else [],
         officials=[f"{p.position} {p.full_name}" for p in people] if seller_view else [],

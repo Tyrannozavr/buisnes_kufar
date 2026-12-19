@@ -83,6 +83,16 @@ async def test_unpriced_order_requires_prices_before_upd(upd, async_client):
 
 
 @pytest.mark.asyncio
+async def test_saved_upd_readable_after_price_removed(upd, async_client):
+    url, db, _, _, orders = upd
+    doc = (await async_client.get(url)).json()["document"]
+    assert (await async_client.put(url, json=doc)).status_code == 200
+    orders[-1].order_items[0].price = None
+    await db.commit()
+    assert (await async_client.get(url)).json()["document"] == doc
+
+
+@pytest.mark.asyncio
 async def test_defaults_and_save(upd, async_client):
     url, db, state, users, orders = upd
     data = (await async_client.get(url)).json()

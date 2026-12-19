@@ -1,7 +1,9 @@
 import type { LocationItem, LocationResponse } from '~/types/location'
+import { useCountriesStore } from '~/stores/countries'
 
 export const useLocationsDbApi = () => {
   const { $api } = useNuxtApp()
+  const countries = useCountriesStore()
   const countriesLoading = ref(false)
   const federalDistrictsLoading = ref(false)
   const regionsLoading = ref(false)
@@ -21,9 +23,11 @@ export const useLocationsDbApi = () => {
     countriesLoading.value = true
     countriesError.value = null
     try {
-      const response = await $api.get('/v1/locations/countries')
-      const data = response as LocationResponse
-      countryOptions.value = data.items || []
+      const items = await countries.load(async () => {
+        const data = await $api.get('/v1/locations/countries') as LocationResponse
+        return data.items ?? []
+      })
+      countryOptions.value = [...items]
     } catch (error) {
       countriesError.value = error as Error
       console.error('Error loading countries from DB:', error)

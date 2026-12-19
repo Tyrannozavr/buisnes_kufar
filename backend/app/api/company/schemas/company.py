@@ -6,6 +6,7 @@ from pydantic import BaseModel, EmailStr, HttpUrl, constr, Field, ConfigDict, co
     model_validator
 
 from app.api.company.models.company import TradeActivity, BusinessType
+from app.api.company.registration import registration_kpp
 from app.api.company.schemas.company_officials import CompanyOfficialUpdate, CompanyOfficial
 from app.core.config import settings
 
@@ -35,7 +36,7 @@ class CompanyBase(BaseModel):
     full_name: str
     inn: constr(min_length=10, max_length=12)
     ogrn: constr(min_length=13, max_length=15)
-    kpp: constr(min_length=9, max_length=9)
+    kpp: str = ""
     registration_date: datetime
     legal_address: str
     production_address: Optional[str] = None
@@ -55,7 +56,10 @@ class CompanyBase(BaseModel):
 
 
 class CompanyCreate(CompanyBase):
-    pass
+    @model_validator(mode="after")
+    def validate_registration(self):
+        self.kpp = registration_kpp(self.type, self.inn, self.ogrn, self.kpp)
+        return self
 
 
 class CompanyCreateInactive(BaseModel):

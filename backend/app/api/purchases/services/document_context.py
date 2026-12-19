@@ -11,7 +11,6 @@ from app.api.company.repositories.fill_address_repository import CompanyFillAddr
 from app.api.purchases.repositories import DealRepository
 from app.api.purchases.schemas.document_context import (
 	DocumentContextFillAddress,
-	DocumentContextOfficial,
 	DocumentContextParty,
 	DocumentContextResponse,
 )
@@ -99,18 +98,7 @@ class DocumentContextService:
 			bank_name=company.bank_name,
 			bic=company.bic,
 			vat_rate=vat_override if vat_override is not None else company.vat_rate,
-			officials=[
-				DocumentContextOfficial(
-					id=official.id,
-					company_id=official.company_id,
-					position=official.position,
-					full_name=official.full_name,
-					is_base=bool(official.is_base),
-					base_document=official.base_document,
-					base_document_name=official.base_document_name,
-				)
-				for official in (company.officials or [])
-			],
+			officials=company.officials or [],
 			fill_addresses=[_fill_address(row) for row in rows],
 		)
 

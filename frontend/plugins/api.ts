@@ -7,6 +7,7 @@ import { useCookie } from 'nuxt/app'
 export default defineNuxtPlugin((nuxtApp) => {
   const config = useRuntimeConfig()
   const accessToken = useCookie('access_token')
+  const route = useRoute()
 
   // Determine the base URL based on whether we're on server or client
   let baseURL: string
@@ -47,12 +48,14 @@ export default defineNuxtPlugin((nuxtApp) => {
       }
     },
     // Add global error handler
-    onResponseError({ response }) {
-      if (response.status === 401) {
+    async onResponseError({ response }) {
+      if (response.status === 401 && accessToken.value) {
         accessToken.value = null
-        const route = useRoute()
-        const returnUrl = route?.path ? encodeURIComponent(route.fullPath) : ''
-        navigateTo(returnUrl ? `/auth/login?returnUrl=${returnUrl}` : '/auth/login')
+        if (route.path !== '/auth/login') {
+          await nuxtApp.runWithContext(() =>
+            navigateTo({ path: '/auth/login', query: { returnUrl: route.fullPath } }, { replace: true }),
+          )
+        }
       }
     }
   })
@@ -62,10 +65,12 @@ export default defineNuxtPlugin((nuxtApp) => {
 
   // Custom fetch function that handles SSR caching
   const fetchWithCache = async (url: string, options: FetchOptions = {}) => {
-    const cacheKey = `${url}-${JSON.stringify(options)}`
+    const cacheKey = import.meta.server && options.method === 'GET'
+      ? `${url}-${JSON.stringify(options)}`
+      : null
     
     // If we're on the server and have a cached response, return it
-    if (import.meta.server && ssrCache.has(cacheKey)) {
+    if (cacheKey && ssrCache.has(cacheKey)) {
       return ssrCache.get(cacheKey)
     }
     
@@ -99,8 +104,10 @@ export default defineNuxtPlugin((nuxtApp) => {
       const response = await apiFetch(url, mergedOptions)
       
       // Cache the response if we're on the server
-      if (import.meta.server) {
+      if (cacheKey) {
         ssrCache.set(cacheKey, response)
+      } else if (import.meta.server) {
+        ssrCache.clear()
       }
       
       return response

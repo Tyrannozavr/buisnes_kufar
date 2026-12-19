@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import type { CompanyDataFormState } from '~/types/company'
+import { registrationFields } from '~/utils/companyRegistration'
 
 const props = defineProps<{
   formState: CompanyDataFormState
 }>()
 
 const emit = defineEmits(['update:formState'])
+const fields = computed(() => registrationFields(props.formState.type))
 
-const updateField = (field: keyof CompanyDataFormState, value: any) => {
-  console.log("Typed neww value ", value)
+const updateField = (field: keyof CompanyDataFormState, value: string | number) => {
   emit('update:formState', {
     ...props.formState,
     [field]: value
@@ -32,31 +33,33 @@ const updateField = (field: keyof CompanyDataFormState, value: any) => {
         <UInput
             :model-value="formState.inn"
             type="text"
-            placeholder="10 цифр"
-            maxlength="10"
-            @input="event => event.target.value = event.target.value.slice(0, 10)"
-            @update:model-value="value => updateField('inn', value?.toString().slice(0, 10))"
+            inputmode="numeric"
+            :placeholder="`${fields.innLength} цифр`"
+            :maxlength="fields.innLength"
+            @update:model-value="value => updateField('inn', value)"
         />
       </UFormField>
 
-      <UFormField label="ОГРН" required>
+      <UFormField :label="fields.name" required>
         <UInput
             :model-value="formState.ogrn"
             type="text"
-            placeholder="13 цифр"
+            inputmode="numeric"
+            :placeholder="`${fields.ogrnLength} цифр`"
+            :maxlength="fields.ogrnLength"
             @update:model-value="value => updateField('ogrn', value)"
         />
       </UFormField>
-      <UFormField label="КПП" required>
+      <UFormField v-if="fields.requiresKpp" label="КПП" required>
         <UInput
             :model-value="formState.kpp"
             type="text"
             placeholder="9 цифр"
-            @input="event => event.target.value = event.target.value.slice(0, 9)"
-            @update:model-value="value => updateField('kpp', value?.toString().slice(0,9))"
+            maxlength="9"
+            @update:model-value="value => updateField('kpp', value)"
         />
       </UFormField>
-      <UFormField label="Дата регистрации ОГРН" required>
+      <UFormField :label="`Дата присвоения ${fields.name}`" required>
         <UInput
             :model-value="formState.registrationDate"
             type="date"

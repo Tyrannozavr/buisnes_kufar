@@ -12,6 +12,8 @@ from app.api.products.dependencies import product_service_dep, get_filter_servic
 from app.api.products.models.product import ProductType
 from app.api.products.schemas.filters import ProductFiltersResponse, ServiceFiltersResponse, CitiesProductCountResponse
 from app.api.products.schemas.product import (
+    CatalogProductListResponse,
+    CatalogProductResponse,
     ProductCreate,
     ProductUpdate,
     ProductResponse,
@@ -52,6 +54,7 @@ async def create_my_product_with_images(
         product_service: product_service_dep,
         name: str = Form(...),
         description: Optional[str] = Form(None),
+        accounting_code: Optional[str] = Form(None, max_length=100),
         article: str = Form(...),
         type: str = Form("Товар"),
         price: float = Form(...),
@@ -71,6 +74,7 @@ async def create_my_product_with_images(
         product_data = ProductCreateWithFiles(
             name=name,
             description=description,
+            accounting_code=accounting_code,
             article=article,
             type=ProductType(type or ProductType.GOOD.value),
             price=price,
@@ -276,7 +280,7 @@ async def get_cities_product_count(
     return CitiesProductCountResponse(cities=cities_data)
 
 
-@public_router.get("/", response_model=ProductListResponse)
+@public_router.get("/", response_model=CatalogProductListResponse)
 async def get_all_products(
         product_service: product_service_dep,
         skip: int = Query(0, ge=0),
@@ -351,7 +355,7 @@ async def get_goods_by_company_id(
     )
 
 
-@public_router.get("/{product_id}", response_model=ProductResponse)
+@public_router.get("/{product_id}", response_model=CatalogProductResponse)
 async def get_product_by_id(
         product_id: int,
         product_service: product_service_dep
@@ -363,7 +367,7 @@ async def get_product_by_id(
     return product
 
 
-@public_router.get("/slug/{product_slug}", response_model=ProductResponse)
+@public_router.get("/slug/{product_slug}", response_model=CatalogProductResponse)
 async def get_product_by_slug(
         product_slug: str,
         product_service: product_service_dep
@@ -375,7 +379,7 @@ async def get_product_by_slug(
     return product
 
 
-@public_router.get("/search", response_model=ProductListResponse)
+@public_router.get("/search", response_model=CatalogProductListResponse)
 async def search_products(
         product_service: product_service_dep,
         q: str = Query(..., min_length=1, description="Search term"),
@@ -387,7 +391,7 @@ async def search_products(
     return await product_service.search_products(q, skip, limit, include_hidden)
 
 
-@public_router.get("/price-range", response_model=ProductListResponse)
+@public_router.get("/price-range", response_model=CatalogProductListResponse)
 async def get_products_by_price_range(
         product_service: product_service_dep,
         min_price: float = Query(..., ge=0),
@@ -404,7 +408,7 @@ async def get_products_by_price_range(
     )
 
 
-@public_router.get("/latest", response_model=list[ProductResponse])
+@public_router.get("/latest", response_model=list[CatalogProductResponse])
 async def get_latest_products(
         product_service: product_service_dep,
         limit: int = Query(20, ge=1, le=100),
@@ -415,7 +419,7 @@ async def get_latest_products(
 
 
 # Новые endpoints для поиска с фильтрацией
-@public_router.post("/search", response_model=ProductListResponse, tags=["search"])
+@public_router.post("/search", response_model=CatalogProductListResponse, tags=["search"])
 async def search_products_with_filters(
         filter_request: ProductFilterRequest,
         search_service: Annotated[ProductSearchService, Depends(get_search_service)]
@@ -424,7 +428,7 @@ async def search_products_with_filters(
     return await search_service.search_products(filter_request)
 
 
-@public_router.post("/services/search", response_model=ProductListResponse, tags=["search"])
+@public_router.post("/services/search", response_model=CatalogProductListResponse, tags=["search"])
 async def search_services_with_filters(
         filter_request: ServiceFilterRequest,
         search_service: Annotated[ProductSearchService, Depends(get_search_service)]

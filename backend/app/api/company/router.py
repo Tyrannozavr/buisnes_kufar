@@ -99,21 +99,24 @@ async def upload_company_logo(
 async def add_official(
         officials_repository: official_repository_dep,
         official_data: CompanyOfficialCreate,
-        token_data: token_data_dep,
-        company_service: company_service_dep
 ) -> CompanyOfficial:
-    company = await company_service.get_company_by_user_id(user_id=token_data.user_id)
-    return await officials_repository.create(official_data, company_id=company.id)
+    return await officials_repository.create(official_data)
 
 
 @router.get("/me/officials", response_model=List[CompanyOfficial])
-async def get_officials(
+async def get_officials(officials_repository: official_repository_dep):
+    return await officials_repository.list_officials()
+
+
+async def _update_official(
+        official_id: int,
+        official_data: CompanyOfficialUpdate,
         officials_repository: official_repository_dep,
-        token_data: token_data_dep,
-        company_service: company_service_dep
 ):
-    company = await company_service.get_company_by_user_id(user_id=token_data.user_id)
-    return await officials_repository.get_by_company_id(company_id=company.id)
+    official = await officials_repository.update(official_id, official_data)
+    if official is None:
+        raise HTTPException(status_code=404, detail="Official not found")
+    return official
 
 
 @router.put("/me/officials/{official_id}", response_model=CompanyOfficial)
@@ -121,28 +124,23 @@ async def update_official(
         official_id: int,
         official_data: CompanyOfficialUpdate,
         officials_repository: official_repository_dep,
-        token_data: token_data_dep,
-        company_service: company_service_dep
 ):
-    company = await company_service.get_company_by_user_id(user_id=token_data.user_id)
-    official = await officials_repository.get_by_id(official_id)
-    if not official or official.company_id != company.id:
-        raise HTTPException(status_code=404, detail="Official not found")
-    return await officials_repository.update(official_id, official_data)
+    # PUT сбрасывает основание, PATCH меняет только переданные поля.
+    if official_data.is_base is False:
+        official_data.base_document = None
+        official_data.base_document_name = None
+        official_data.base_document_number = None
+        official_data.base_document_date = None
+    return await _update_official(official_id, official_data, officials_repository)
 
 
 @router.delete("/me/officials/{official_id}", response_model=dict)
 async def delete_official(
         official_id: int,
         officials_repository: official_repository_dep,
-        token_data: token_data_dep,
-        company_service: company_service_dep
 ):
-    company = await company_service.get_company_by_user_id(user_id=token_data.user_id)
-    official = await officials_repository.get_by_id(official_id)
-    if not official or official.company_id != company.id:
+    if not await officials_repository.delete(official_id):
         raise HTTPException(status_code=404, detail="Official not found")
-    await officials_repository.delete(official_id)
     return {"message": "Official successfully deleted"}
 
 
@@ -333,17 +331,9 @@ async def delete_driver(
 async def patch_official(
         official_id: int,
         officials_repository: official_repository_dep,
-        token_data: token_data_dep,
-        company_service: company_service_dep,
         official_data: CompanyOfficialPartialUpdate,
-
 ):
-    company = await company_service.get_company_by_user_id(user_id=token_data.user_id)
-    official = await officials_repository.get_by_id(official_id)
-    if not official or official.company_id != company.id:
-        raise HTTPException(status_code=404, detail="Official not found")
-
-    return await officials_repository.partial_update(official_id, official_data)
+    return await _update_official(official_id, official_data, officials_repository)
 
 
 @router.get("/announcements/categories")

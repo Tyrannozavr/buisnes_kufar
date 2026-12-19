@@ -18,7 +18,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-	op.add_column("companies", sa.Column("index", sa.String(length=10), nullable=True))
+	op.add_column("companies", sa.Column("index", sa.String(length=10), nullable=True), if_not_exists=True)
 
 
 def downgrade() -> None:

@@ -1,7 +1,11 @@
-from typing import Annotated
+from typing import Annotated, AsyncIterator
 
-from fastapi import Depends
+from fastapi import Depends, HTTPException
+from sqlalchemy import select
 
+from app.api.authentication.dependencies import token_data_dep
+from app.api.authentication.models.user import User
+from app.api.company.officials import AccountantAlreadyExists, DirectorAlreadyExists, OfficialRegistry
 from app.api.company.repositories.company_official_repository import CompanyOfficialRepository
 from app.api.company.repositories.company_repository import CompanyRepository
 from app.api.company.repositories.fill_address_repository import CompanyFillAddressRepository
@@ -22,12 +26,21 @@ async def get_company_service(db: async_db_dep) -> CompanyService:
 company_service_dep = Annotated[CompanyService, Depends(get_company_service)]
 
 
-async def get_official_repository(db: async_db_dep) -> CompanyOfficialRepository:
-    official_repository = CompanyOfficialRepository(db)
-    return official_repository
+async def get_official_repository(
+    db: async_db_dep, token_data: token_data_dep
+) -> AsyncIterator[OfficialRegistry]:
+    company_id = await db.scalar(select(User.company_id).where(User.id == token_data.user_id))
+    if company_id is None:
+        raise HTTPException(status_code=404, detail="Company not found")
+    try:
+        yield CompanyOfficialRepository(db, company_id)
+    except DirectorAlreadyExists as exc:
+        raise HTTPException(status_code=409, detail="У компании уже есть руководитель") from exc
+    except AccountantAlreadyExists as exc:
+        raise HTTPException(status_code=409, detail="У компании уже есть бухгалтер") from exc
 
 
-official_repository_dep = Annotated[CompanyOfficialRepository, Depends(get_official_repository)]
+official_repository_dep = Annotated[OfficialRegistry, Depends(get_official_repository)]
 
 
 async def get_fill_address_repository(db: async_db_dep) -> CompanyFillAddressRepository:

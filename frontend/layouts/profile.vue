@@ -5,6 +5,7 @@ import AppLayout from "~/components/layout/AppLayout.vue";
 import { useChatUnreadStore } from '~/stores/chatUnread'
 import { storeToRefs } from 'pinia'
 import { getMyCompany } from '~/api/companyOwner'
+import { profileCompanyKey, shareProfileLoad } from '~/utils/profileCompany'
 import { isLogisticsTradeActivity } from '~/types/company'
 
 const route = useRoute()
@@ -13,10 +14,12 @@ const { badgeText } = storeToRefs(chatUnreadStore)
 
 const tradeActivity = ref<string | null>(null)
 const companyLoaded = ref(false)
+const loadProfileCompany = shareProfileLoad(getMyCompany)
+provide(profileCompanyKey, loadProfileCompany)
 
 onMounted(async () => {
   try {
-    const company = await getMyCompany()
+    const company = await loadProfileCompany()
     tradeActivity.value = company?.trade_activity ?? null
   } catch {
     tradeActivity.value = null

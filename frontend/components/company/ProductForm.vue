@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Product } from '~/types/product'
-import { uploadProductImages, deleteProductImage, createProductWithImages } from '~/api/me/products'
+import OkeiPicker from './OkeiPicker.vue'
+import { uploadProductImages, deleteProductImage } from '~/api/me/products'
 
 const props = defineProps({
   product: {
@@ -13,16 +14,16 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['save', 'update:modelValue', 'done']);
+const emit = defineEmits(['save', 'update:modelValue']);
 
 // Form data with default values
 const formData = ref({
   type: 'Товар' as 'Товар' | 'Услуга',
+  accounting_code: '',
   article: '',
   name: '',
   description: '',
   price: 0 as number,
-  unitCategory: 'economic' as string,
   unit_of_measurement: 'шт',
   net_weight: null as number | null,
   gross_weight: null as number | null,
@@ -33,61 +34,25 @@ const formData = ref({
 
 const loading = ref(false);
 
-// Units mapping based on category
-const unititems: Record<string, Array<{ value: string; label: string }>> = {
-  economic: [
-    { value: 'шт', label: 'Штука' },
-    { value: 'упак', label: 'Упаковка' },
-    { value: 'компл', label: 'Комплект' }
-  ],
-  length: [
-    { value: 'мм', label: 'Миллиметр' },
-    { value: 'см', label: 'Сантиметр' },
-    { value: 'м', label: 'Метр' }
-  ],
-  area: [
-    { value: 'м²', label: 'Квадратный метр' },
-    { value: 'га', label: 'Гектар' }
-  ],
-  volume: [
-    { value: 'мл', label: 'Миллилитр' },
-    { value: 'л', label: 'Литр' },
-    { value: 'м³', label: 'Кубический метр' }
-  ],
-  mass: [
-    { value: 'г', label: 'Грамм' },
-    { value: 'кг', label: 'Килограмм' },
-    { value: 'т', label: 'Тонна' }
-  ]
-};
-
-const unitCategoryNameByItem = (unitName: string) => {
-  let category = formData.value.unitCategory;
-  for (const [key, units] of Object.entries(unititems)) {
-    if (units.some(unit => unit.value === unitName)) {
-      category = key;
-      break;
-    }
-  }
-  return category;
+const pickerOpen = ref(false)
+function selectUnit(symbol: string) {
+  formData.value.unit_of_measurement = symbol
+  pickerOpen.value = false
 }
 
-// Computed property to get available units based on selected category
-const availableUnits = computed(() => {
-  return unititems[formData.value.unitCategory] || [];
-});
-
-// Initialize form data when product prop changes
-watch(() => props.product, (newProduct) => {
+// Повторное открытие той же карточки не должно возвращать несохранённый черновик.
+watch(() => props.modelValue, (open) => {
+  if (!open) return
+  const newProduct = props.product
   if (newProduct) {
     formData.value = {
-      type: 'Товар',
+      type: newProduct.type,
+      accounting_code: newProduct.accounting_code ?? '',
       article: newProduct.article || '',
       name: newProduct.name || '',
       description: newProduct.description || '',
       price: newProduct.price || 0,
       unit_of_measurement: newProduct.unit_of_measurement || 'шт',
-      unitCategory: unitCategoryNameByItem(newProduct.unit_of_measurement || ''),
       net_weight: newProduct.net_weight ?? null,
       gross_weight: newProduct.gross_weight ?? null,
       characteristics: [...(newProduct.characteristics || [])],
@@ -98,11 +63,11 @@ watch(() => props.product, (newProduct) => {
     // Reset form for new product
     formData.value = {
       type: 'Товар',
+      accounting_code: '',
       article: '',
       name: '',
       description: '',
       price: 0,
-      unitCategory: 'economic',
       unit_of_measurement: 'шт',
       net_weight: null,
       gross_weight: null,
@@ -209,11 +174,11 @@ const parseOptionalWeight = (value: number | string | null | undefined): number 
 
 // Submit form
 const handleSubmit = () => {
-  // Убираем images и selectedFiles из данных формы; тип всегда Товар (ТЗ_15 §7.3)
-  const { images, selectedFiles, unitCategory, ...rest } = formData.value;
+  // Новые позиции — товары, при редактировании сохраняем исходный тип.
+  const { images, selectedFiles, ...rest } = formData.value;
   const submitData = {
     ...rest,
-    type: 'Товар' as const,
+    accounting_code: rest.accounting_code.trim() || null,
     net_weight: parseOptionalWeight(formData.value.net_weight as number | string | null),
     gross_weight: parseOptionalWeight(formData.value.gross_weight as number | string | null),
   };
@@ -223,12 +188,6 @@ const handleSubmit = () => {
   } else {
     emit('save', { ...submitData, files: selectedFiles });
   }
-};
-
-// Handle done button for new products
-const handleDone = () => {
-  emit('done');
-  emit('update:modelValue', false);
 };
 
 // Reference to the file input element
@@ -316,6 +275,15 @@ const handleClose = () => {
             </div>
           </UFormField>
 
+          <UFormField label="Код товара (система учета)">
+            <UInput
+              v-model="formData.accounting_code"
+              placeholder="Необязательно"
+              maxlength="100"
+              class="w-full"
+            />
+          </UFormField>
+
           <UFormField label="Артикул" required>
             <UInput
               v-model="formData.article"
@@ -343,36 +311,31 @@ const handleClose = () => {
             />
           </UFormField>
 
-          <UFormField label="Цена">
-            <UInput
-              v-model="formData.price"
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="Введите цену"
-            />
-          </UFormField>
-
-          <UFormField label="Единица измерения">
-            <div class="grid grid-cols-2 gap-4">
-              <USelect
-                v-model="formData.unitCategory"
-                :items="[
-                  { label: 'Экономические единицы', value: 'economic' },
-                  { label: 'Единицы длины', value: 'length' },
-                  { label: 'Единицы площади', value: 'area' },
-                  { label: 'Единицы объема', value: 'volume' },
-                  { label: 'Единицы массы', value: 'mass' }
-                ]"
-                placeholder="Выберите категорию"
+          <div class="grid grid-cols-2 items-end gap-4">
+            <UFormField label="Цена" class="min-w-0">
+              <UInput
+                v-model="formData.price"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Введите цену"
+                class="flex w-full"
               />
-              <USelect
-                v-model="formData.unit_of_measurement"
-                :items="availableUnits"
-                placeholder="Выберите единицу"
-              />
-            </div>
-          </UFormField>
+            </UFormField>
+            <UFormField label="Единица измерения" class="min-w-0">
+              <UFieldGroup class="flex w-full items-stretch">
+                <UInput :model-value="formData.unit_of_measurement" readonly class="min-w-0 flex-1" />
+                <UModal v-model:open="pickerOpen" title="Единицы измерения ОКЕИ" :transition="false"
+                  description="Выберите единицу измерения для товара" :ui="{ content: 'max-w-xl' }">
+                  <UButton type="button" color="neutral" variant="outline" icon="i-heroicons-ellipsis-horizontal"
+                    :ui="{ leadingIcon: 'size-5' }" aria-label="Выбрать единицу измерения по ОКЕИ" />
+                  <template #body>
+                    <OkeiPicker :selected="formData.unit_of_measurement" @select="selectUnit" />
+                  </template>
+                </UModal>
+              </UFieldGroup>
+            </UFormField>
+          </div>
 
           <div class="grid grid-cols-2 gap-4">
             <UFormField label="Вес нетто">
@@ -437,22 +400,13 @@ const handleClose = () => {
       </div>
     </template>
     <template #footer>
-      <div class="flex justify-end gap-3">
+      <div class="flex w-full justify-end gap-3">
         <UButton
           color="neutral"
           variant="outline"
           @click="handleClose"
         >
           Отмена
-        </UButton>
-        
-        <!-- Show "Done" button for new products that have been created -->
-        <UButton
-          v-if="product?.id && (!product.images || product.images.length === 0)"
-          color="success"
-          @click="handleDone"
-        >
-          Готово
         </UButton>
         
         <UButton

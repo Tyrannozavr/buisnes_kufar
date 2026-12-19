@@ -5,6 +5,7 @@ import { useNuxtApp } from 'nuxt/app'
 export interface ProductCreate {
   name: string
   description?: string
+  accounting_code?: string | null
   article: string
   type?: 'Товар' | 'Услуга'
   price: number
@@ -21,6 +22,7 @@ export interface ProductCreate {
 export interface ProductUpdate {
   name?: string
   description?: string
+  accounting_code?: string | null
   article?: string
   type?: 'Товар' | 'Услуга'
   price?: number
@@ -114,6 +116,7 @@ export const createProductWithImages = async (productData: ProductCreate, files:
   // Добавляем данные продукта
   formData.append('name', productData.name)
   formData.append('description', productData.description || '')
+  if (productData.accounting_code) formData.append('accounting_code', productData.accounting_code)
   formData.append('article', productData.article)
   formData.append('type', productData.type || 'Товар')
   formData.append('price', productData.price.toString())

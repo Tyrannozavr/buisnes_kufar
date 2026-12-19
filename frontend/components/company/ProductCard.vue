@@ -1,51 +1,51 @@
 <template>
-  <NuxtLink :to="`/catalog/items/${product.slug}`" class="product-card" :class="{ 'is-hidden': isHidden, 'is-deleted': isDeleted }">
-    <div class="product-image">
-      <img :src="product.images[0] || '/images/placeholder.png'" :alt="product.name">
-    </div>
-    <div class="product-content">
+  <article class="product-card" :class="{ 'is-hidden': isHidden, 'is-deleted': isDeleted }">
+    <NuxtLink :to="`/catalog/items/${product.slug}`" class="product-content">
+      <div class="product-image">
+        <img v-if="product.images[0]" :src="product.images[0]" :alt="product.name">
+        <UIcon v-else :name="product.type === 'Услуга' ? 'i-heroicons-wrench-screwdriver' : 'i-heroicons-cube'"
+          class="size-10 text-slate-400" />
+        <span class="product-type">{{ product.type }}</span>
+      </div>
       <div class="product-info">
-        <h3 class="product-name" :title="product.name">
-          {{ truncateName(product.name, 60) }}
-        </h3>
-        <p class="product-type">{{ product.type }}</p>
+        <h3 class="product-name" :title="product.name">{{ product.name }}</h3>
+        <p v-if="product.article" class="truncate text-xs text-slate-500" :title="product.article">
+          Арт. {{ product.article }}
+        </p>
         <p v-if="!isHidden && !isDeleted" class="product-price">
           {{ product.price.toLocaleString('ru-RU') }} ₽
+          <span v-if="product.unit_of_measurement" class="text-sm font-normal text-slate-500">
+            / {{ product.unit_of_measurement }}
+          </span>
         </p>
         <p v-else-if="isHidden" class="product-status">
           Нет в наличии
         </p>
       </div>
-      <div class="product-actions">
-        <template v-if="!isDeleted">
-          <template v-if="!isHidden">
-            <button class="action-btn edit" @click.prevent="$emit('edit', product)">
-              Редактировать
-            </button>
-            <button class="action-btn hide" @click.prevent="$emit('hide', product)">
-              Скрыть
-            </button>
-            <button class="action-btn delete" @click.prevent="$emit('delete', product)">
-              Удалить
-            </button>
-          </template>
-          <template v-else>
-            <button class="action-btn restore" @click.prevent="$emit('restore', product)">
-              Восстановить
-            </button>
-            <button class="action-btn delete" @click.prevent="$emit('delete', product)">
-              Удалить
-            </button>
-          </template>
-        </template>
-        <template v-else>
-          <button class="action-btn restore" @click.prevent="$emit('restore', product)">
-            Восстановить
-          </button>
-        </template>
-      </div>
+    </NuxtLink>
+    <div class="product-actions">
+      <button v-if="isDeleted || isHidden" type="button" class="border border-gray-200 text-gray-700 hover:bg-gray-100"
+        @click="emit('restore', product)">
+        <UIcon name="i-heroicons-eye" class="size-5 shrink-0 text-gray-400" />
+        Восстановить
+      </button>
+      <template v-else>
+        <button type="button" class="border border-gray-200 text-gray-700 hover:bg-gray-100" @click="emit('edit', product)">
+          <UIcon name="i-heroicons-pencil-square" class="size-5 shrink-0 text-gray-400" />
+          Редактировать
+        </button>
+        <button type="button" class="bg-gray-100 text-gray-700 hover:bg-gray-200" @click="emit('hide', product)">
+          <UIcon name="i-heroicons-eye-slash" class="size-5 shrink-0 text-gray-400" />
+          Скрыть
+        </button>
+      </template>
+      <button v-if="!isDeleted" type="button" class="bg-rose-50 text-rose-700 hover:bg-rose-100"
+        @click="emit('delete', product)">
+        <UIcon name="i-heroicons-trash" class="size-5 shrink-0 text-rose-600" />
+        Удалить
+      </button>
     </div>
-  </NuxtLink>
+  </article>
 </template>
 
 <script setup lang="ts">
@@ -57,44 +57,46 @@ defineProps<{
   isDeleted?: boolean
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'edit', product: Product): void
   (e: 'hide', product: Product): void
   (e: 'delete', product: Product): void
   (e: 'restore', product: Product): void
 }>()
 
-// Функция для ограничения длины имени продукта
-const truncateName = (name: string, maxLength: number) => {
-  if (name.length <= maxLength) return name
-  return name.substring(0, maxLength) + '...'
-}
 </script>
 
 <style scoped>
 .product-card {
   background: white;
-  border-radius: 8px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 5%);
   overflow: hidden;
-  transition: all 0.3s ease;
+  transition: box-shadow 0.2s ease;
   display: flex;
   flex-direction: column;
   height: 100%;
 }
 
-.product-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+.product-card:hover, .product-card:focus-within {
+  box-shadow: 0 4px 12px rgb(15 23 42 / 10%);
 }
 
 .product-image {
+  position: relative;
+  display: grid;
+  place-items: center;
   width: 100%;
-  height: 240px;
+  aspect-ratio: 16 / 9;
+  max-height: 10rem;
+  background: var(--ui-bg-muted);
   overflow: hidden;
 }
 
 .product-image img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -104,17 +106,22 @@ const truncateName = (name: string, maxLength: number) => {
   display: flex;
   flex-direction: column;
   flex: 1;
-  justify-content: space-between;
-  padding: 1.25rem;
 }
 
 .product-info {
-  flex-grow: 1;
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  align-items: start;
+  gap: 0.25rem;
+  padding: 0.75rem;
 }
 
 .product-name {
-  margin: 0 0 0.75rem;
-  font-size: 1.25rem;
+  margin: 0;
+  font-size: 1rem;
+  color: var(--ui-text-highlighted);
   font-weight: 600;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -122,96 +129,61 @@ const truncateName = (name: string, maxLength: number) => {
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: 1.4;
-  height: 3.5rem;
+  overflow-wrap: anywhere;
 }
 
 .product-type {
-  color: #666;
-  margin: 0 0 0.75rem;
-  font-size: 1rem;
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 95%);
+  color: var(--ui-text-toned);
+  font-size: 0.75rem;
+  font-weight: 500;
 }
 
 .product-price {
-  font-size: 1.5rem;
+  font-size: 1.125rem;
   font-weight: 600;
-  color: #4CAF50;
-  margin: 0;
+  color: var(--color-emerald-700);
+  margin: 0.125rem 0 0;
+  overflow-wrap: anywhere;
 }
 
 .product-status {
-  color: #f44336;
+  color: var(--ui-text-toned);
   font-weight: 500;
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 0.875rem;
 }
 
 .product-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  border-top: 1px solid #eee;
-  margin-top: 1.25rem;
-  padding-top: 1.25rem;
+  display: grid;
+  gap: 0.375rem;
+  padding: 0 0.75rem 0.75rem;
 }
 
-.action-btn {
-  padding: 0.75rem;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 1rem;
-  height: 42px;
+.product-actions button {
   display: flex;
   align-items: center;
-  justify-content: center;
-  transition: all 0.2s ease;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  min-height: 40px;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: background-color 150ms;
 }
 
-.action-btn:hover {
-  transform: translateY(-1px);
+.product-actions button:focus-visible {
+  outline: 2px solid var(--ui-primary);
 }
 
-.edit {
-  background-color: #2196F3;
-  color: white;
-}
-
-.edit:hover {
-  background-color: #1976D2;
-}
-
-.hide {
-  background-color: #FFC107;
-  color: black;
-}
-
-.hide:hover {
-  background-color: #FFA000;
-}
-
-.delete {
-  background-color: #f44336;
-  color: white;
-}
-
-.delete:hover {
-  background-color: #d32f2f;
-}
-
-.restore {
-  background-color: #4CAF50;
-  color: white;
-}
-
-.restore:hover {
-  background-color: #388E3C;
-}
-
-.is-hidden {
-  opacity: 0.7;
-}
-
+.is-hidden,
 .is-deleted {
-  opacity: 0.5;
+  background: var(--ui-bg-muted);
 }
 </style>

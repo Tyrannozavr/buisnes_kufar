@@ -1,17 +1,19 @@
 """
 Тесты API единиц измерения (ОКЕИ).
-Эндпоинт GET /api/v1/purchases/units не требует аутентификации.
+Эндпоинт GET /api/v1/purchases/units доступен из ЛК нелогистической компании.
 """
 import pytest
 from httpx import AsyncClient
 
 from app.main import app
+from app.api.company.trade_activity_guards import require_not_logistics_company
 from httpx import ASGITransport
 
 
 @pytest.fixture
-async def client():
-    """Async HTTP client для тестов."""
+async def client(monkeypatch):
+    """Изолируем проверку доступа, но читаем реальный реестр из БД."""
+    monkeypatch.setitem(app.dependency_overrides, require_not_logistics_company, lambda: None)
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as ac:
         yield ac
@@ -46,3 +48,5 @@ async def test_get_units_okei_codes_when_seeded(client: AsyncClient):
         by_symbol = {u["symbol"]: u["code"] for u in data}
         if "шт" in by_symbol:
             assert by_symbol["шт"] == "796"
+        if "мм" in by_symbol:
+            assert by_symbol["мм"] == "003"

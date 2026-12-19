@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Product } from '~/types/product'
-import type { ProductCreate, ProductUpdate } from '~/api/me/products'
+import type { ProductCreate } from '~/api/me/products'
 import { 
   hideProduct as hideProductApi,
   deleteProduct as deleteProductApi,
@@ -129,59 +129,28 @@ const restoreProduct = async (product: Product) => {
   }
 }
 
-const saveProduct = async (productData: ProductCreate | ProductUpdate | (ProductCreate & { files?: File[] })) => {
+const toast = useToast()
+const saving = ref(false)
+
+const saveProduct = async ({ files = [], ...data }: ProductCreate & { files?: File[] }) => {
+  if (saving.value) return
+  saving.value = true
+  const productId = selectedProduct.value?.id
   try {
-    if (selectedProduct.value) {
-      // Update existing product
-      await updateProduct(selectedProduct.value.id, productData as ProductUpdate)
-      useToast().add({
-        title: 'Успешно',
-        description: 'Продукт обновлен',
-        color: 'success'
-      })
-      closeProductForm()
+    if (productId) {
+      await updateProduct(productId, data)
+    } else if (files.length) {
+      await createProductWithImages(data, files)
     } else {
-      // Create new product
-      const data = productData as ProductCreate & { files?: File[] }
-      const files = data.files || []
-      
-      if (files.length > 0) {
-        // Создаем продукт с изображениями
-        const { files: _, ...productDataWithoutFiles } = data
-        const newProduct = await createProductWithImages(productDataWithoutFiles, files)
-        useToast().add({
-          title: 'Успешно',
-          description: 'Продукт с изображениями добавлен',
-          color: 'success'
-        })
-        closeProductForm()
-      } else {
-        // Создаем продукт без изображений
-        const { files: _, ...productDataWithoutFiles } = data
-        const newProduct = await createProduct(productDataWithoutFiles)
-        useToast().add({
-          title: 'Успешно',
-          description: 'Продукт добавлен. Теперь вы можете загрузить изображения.',
-          color: 'success'
-        })
-        
-        // Если это новый продукт, открываем форму для загрузки изображений
-        if (newProduct) {
-          selectedProduct.value = newProduct
-          // Не закрываем форму, чтобы пользователь мог загрузить изображения
-          return
-        }
-        closeProductForm()
-      }
+      await createProduct(data)
     }
-    // Emit event to refresh products
+    closeProductForm()
     emit('refresh')
-  } catch (error) {
-    useToast().add({
-      title: 'Ошибка',
-      description: 'Не удалось сохранить продукт',
-      color: 'error'
-    })
+    toast.add({ title: productId ? 'Продукт обновлён' : 'Продукт добавлен', color: 'success' })
+  } catch {
+    toast.add({ title: 'Не удалось сохранить продукт', color: 'error' })
+  } finally {
+    saving.value = false
   }
 }
 </script>
@@ -254,7 +223,6 @@ const saveProduct = async (productData: ProductCreate | ProductUpdate | (Product
         v-model="showProductForm"
         :product="selectedProduct"
         @save="saveProduct"
-        @done="closeProductForm"
       />
 
       <ConfirmDeleteModal

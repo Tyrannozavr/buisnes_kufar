@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.authentication.models import User
 from app.api.authentication.repositories.user_repository import UserRepository
+from app.api.company.registration import registration_kpp
 from app.api.company.repositories.company_repository import CompanyRepository
 from app.api.company.schemas.company import CompanyCreate, CompanyUpdate, CompanyResponse, CompanyProfileResponse, \
     CompanyCreateInactive
@@ -175,6 +176,20 @@ class CompanyService:
                 detail="Not authorized to update this company"
             )
 
+        registration_fields = {"type", "inn", "ogrn", "kpp"}
+        if registration_fields & company_data.model_fields_set:
+            changes = company_data.model_dump(exclude_unset=True, include=registration_fields)
+            company_type = changes.get("type", company.type)
+            try:
+                company_data.kpp = registration_kpp(
+                    company_type,
+                    str(changes.get("inn", company.inn) or ""),
+                    str(changes.get("ogrn", company.ogrn) or ""),
+                    str(changes.get("kpp", company.kpp) or ""),
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+
         updated_company = await self.company_repository.update(company.id, company_data)
         if not updated_company:
             raise HTTPException(
@@ -211,6 +226,8 @@ class CompanyService:
             'legal_address', 'phone', 'email', 'country', 'federal_district',
             'region', 'city', 'type', 'trade_activity', 'business_type', 'activity_type'
         ], required_fields):
+            if field_name == "kpp" and company.type == "ИП":
+                continue
             if not field_value:
                 return False
             if field_name in default_values and str(field_value) == default_values[field_name]:

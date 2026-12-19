@@ -13,11 +13,13 @@ import type {LocationItem} from '~/types/location'
 import {useLocationsDbApi} from '~/api/locations-db'
 import {useUserStore} from '~/stores/user'
 import {uploadCompanyLogo} from '~/api/companyOwner'
+import { registrationErrors, registrationFields } from '~/utils/companyRegistration'
 
 const props = defineProps<CompanyDataFormProps>()
 
 const emit = defineEmits<{
   (e: 'save', data: CompanyUpdate): void
+  (e: 'update:officials', officials: CompanyOfficial[]): void
   (e: 'logo-upload', file: File): void
   (e: 'logo-updated', data: CompanyResponse): void
 }>()
@@ -202,7 +204,7 @@ const transformCompanyData = (companyData: CompanyResponse | undefined): Company
     inn: innValue,
     kpp: kppValue,
     ogrn: ogrnValue,
-    registrationDate: registrationDateValue,
+    registrationDate: registrationDateValue?.slice(0, 10) ?? '',
     type: typeValue,
     tradeActivity: tradeActivityValue,
     businessType: businessTypeValue,
@@ -217,7 +219,7 @@ const transformCompanyData = (companyData: CompanyResponse | undefined): Company
     federalDistrict,
     region,
     city,
-    officials: officialsValue,
+    officials: officialsValue ?? [],
     logo: logoValue,
     logo_url: logoUrlValue,
     currentAccountNumber: currentAccountNumberValue ?? undefined,
@@ -252,7 +254,6 @@ const transformFormData = (formData: CompanyDataFormState): CompanyUpdate => {
     phone: phoneValue,
     email: emailValue,
     productionAddress: productionAddressValue,
-    officials: officialsValue,
     currentAccountNumber: currentAccountNumberValue,
     bic: bicValue,
     vatRate: vatRateValue,
@@ -265,7 +266,7 @@ const transformFormData = (formData: CompanyDataFormState): CompanyUpdate => {
     name: nameValue,
     full_name: fullNameValue,
     inn: innValue ? String(innValue).trim() : innValue,
-    kpp: kppValue ? String(kppValue).trim() : kppValue,
+    ...(registrationFields(typeValue).requiresKpp ? { kpp: String(kppValue ?? '').trim() } : {}),
     ogrn: ogrnValue ? String(ogrnValue).trim() : ogrnValue,
     registration_date: registrationDateValue,
     type: typeValue,
@@ -282,7 +283,6 @@ const transformFormData = (formData: CompanyDataFormState): CompanyUpdate => {
     federal_district: (federalDistrictItem as LocationItem)?.value,
     region: (regionItem as LocationItem)?.value,
     city: (cityItem as LocationItem)?.value,
-    officials: officialsValue,
     current_account_number: currentAccountNumberValue,
     bic: bicValue,
     vat_rate: vatRateValue,
@@ -445,18 +445,7 @@ const validateForm = () => {
   if (!formState.value.fullName) {
     errors.push('Введите полное юридическое название организации')
   }
-  if (!formState.value.inn) {
-    errors.push('Введите ИНН')
-  }
-  if (!formState.value.ogrn) {
-    errors.push('Введите ОГРН')
-  }
-  if (!formState.value.kpp) {
-    errors.push('Введите КПП')
-  }
-  if (!formState.value.registrationDate) {
-    errors.push('Введите дату регистрации')
-  }
+  errors.push(...registrationErrors(formState.value))
   if (!formState.value.tradeActivity) {
     errors.push('Выберите тип торговой деятельности')
   }
@@ -497,6 +486,7 @@ const handleRegionChange = async (region: LocationItem | undefined) => {
 // Обработчик обновления должностных лиц
 const handleOfficialsUpdate = (officials: CompanyOfficial[]) => {
   formState.value.officials = officials
+  emit('update:officials', officials)
 }
 
 const handleKeydown = (event: KeyboardEvent) => {
@@ -576,7 +566,7 @@ const handleKeydown = (event: KeyboardEvent) => {
 
 <!--         4. Должностные лица -->
         <CompanyOfficialsSection
-            v-model:officials="formState.officials"
+            :officials="formState.officials"
             @update:officials="handleOfficialsUpdate"
         />
 

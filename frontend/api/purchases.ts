@@ -1,4 +1,5 @@
 import { API_URLS } from "~/constants/urls"
+import type { UnitOfMeasurement } from "~/types/unitOfMeasurement"
 import type { Buyer, ProductInCheckout } from "~/types/product"
 import type { CheckoutResponse, DealResponse, DealUpdate, BuyerDealResponse, SellerDealResponse } from "~/types/dealResponse"
 import type {
@@ -173,16 +174,8 @@ export const usePurchasesApi = () => {
 		}
 	}
 
-	const getUnitsOfMeasurement = async () => {
-		try {
-			const response = await $api.get(
-				normalizeApiPath(API_URLS.GET_UNITS_MEASUREMENT)
-			)
-			return response
-		} catch (error) {
-			console.log("ERROR: ", error)
-		}
-	}
+	const getUnitsOfMeasurement = async (): Promise<UnitOfMeasurement[]> =>
+		$api.get(normalizeApiPath(API_URLS.GET_UNITS_MEASUREMENT))
 
 	const createBill = async (
 		dealId: number,

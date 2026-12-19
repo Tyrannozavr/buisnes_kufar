@@ -1,6 +1,10 @@
 import type { OfficialsResponse } from './dealResponse'
 import type { LocationItem } from './location'
 
+export type CompanyOfficial = OfficialsResponse
+export type CompanyOfficialBase = Pick<CompanyOfficial, 'position' | 'full_name'>
+  & Partial<Omit<CompanyOfficial, 'id' | 'company_id'>>
+
 export type TradeActivity = 'Производитель' | 'Продавец' | 'Перевозчик' | 'Экспедитор'
 export type BusinessType = 'Производство товаров' | 'Оказание услуг' | 'Производство товаров и оказание услуг'
 

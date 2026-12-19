@@ -5,17 +5,12 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
+from app.api.company.schemas.company_officials import CompanyOfficial
 from app.api.purchases.schemas import TransportDocumentResponse
 
 
-class DocumentContextOfficial(BaseModel):
-	id: int
-	company_id: int
-	position: str
-	full_name: str
-	is_base: bool = False
-	base_document: Optional[str] = None
-	base_document_name: Optional[str] = None
+class DocumentContextOfficial(CompanyOfficial):
+	pass
 
 
 class DocumentContextFillAddress(BaseModel):

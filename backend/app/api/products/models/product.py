@@ -22,6 +22,7 @@ class Product(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     slug: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text)
+    accounting_code: Mapped[Optional[str]] = mapped_column(String(100))
     article: Mapped[str] = mapped_column(String(100), nullable=False)
     type: Mapped[ProductType] = mapped_column(Enum(ProductType), nullable=False)
     price: Mapped[float] = mapped_column(Float, nullable=False)

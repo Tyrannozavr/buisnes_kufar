@@ -5,6 +5,7 @@ import { useChatUnreadStore } from '~/stores/chatUnread'
 import { storeToRefs } from 'pinia'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import Logo from './Logo.vue'
 
 const userStore = useUserStore()
 const cartStore = useCartStore()

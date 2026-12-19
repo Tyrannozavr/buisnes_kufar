@@ -36,14 +36,14 @@ const getSectionDescription = computed(() => {
         <div class="flex items-center gap-2">
           <h3 class="text-xl font-semibold">{{ title }}</h3>
           <CustomTooltip :text="getSectionDescription">
-            <UIcon name="i-heroicons-information-circle" class="text-gray-400 hover:text-gray-600 cursor-help" />
+            <UIcon name="i-heroicons-information-circle" :size="16" class="text-gray-400 hover:text-gray-600 cursor-help" />
           </CustomTooltip>
         </div>
         <slot name="header-actions" />
       </div>
     </template>
 
-    <div v-if="products.length > 0" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-6">
+    <div v-if="products.length > 0" class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,12rem),1fr))] gap-6">
       <ProductCard
         v-for="product in products"
         :key="product.id"

@@ -1,14 +1,18 @@
 import type { TransportDocumentItem } from '~/types/transportDocument'
+import type { OfficialRole } from './dealResponse'
 
 /** Должностное лицо в пакете бланков заказа. */
 export type DocumentContextOfficial = {
 	id: number
 	company_id: number
+	role?: OfficialRole | null
 	position: string
 	full_name: string
 	is_base: boolean
 	base_document?: string | null
 	base_document_name?: string | null
+	base_document_number?: string | null
+	base_document_date?: string | null
 }
 
 export type DocumentContextFillAddress = {

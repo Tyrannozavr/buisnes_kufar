@@ -104,7 +104,7 @@ class MyProductsRepository:
         total = int((await self.session.execute(count_query)).scalar() or 0)
 
         # Получаем продукты с пагинацией
-        query = base_query.offset(skip).limit(limit)
+        query = base_query.order_by(Product.id.asc()).offset(skip).limit(limit)
         result = await self.session.execute(query)
         products = result.scalars().all()
 
@@ -135,7 +135,7 @@ class MyProductsRepository:
         total = int((await self.session.execute(count_query)).scalar() or 0)
 
         # Получаем продукты с пагинацией
-        query = base_query.offset(skip).limit(limit)
+        query = base_query.order_by(Product.id.asc()).offset(skip).limit(limit)
         result = await self.session.execute(query)
         products = result.scalars().all()
 

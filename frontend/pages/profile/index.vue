@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import type { CompanyResponse, CompanyUpdate } from '~/types/company'
+import type { CompanyOfficial, CompanyResponse, CompanyUpdate } from '~/types/company'
+import { useDocumentContextStore } from '~/stores/documentContext'
+import { profileCompanyKey } from '~/utils/profileCompany'
 import { getMyCompany, updateCompany, createCompany, uploadCompanyLogo } from '~/api/companyOwner'
 import { useUserStore } from '~/stores/user'
 // Company data
@@ -10,6 +12,16 @@ const error = ref<string | undefined>(undefined)
 const isNewCompany = ref(false)
 
 const userStore = useUserStore()
+const documentContext = useDocumentContextStore()
+const loadProfileCompany = inject(profileCompanyKey, getMyCompany)
+
+const updateOfficials = (officials: CompanyOfficial[]) => {
+  if (!company.value) return
+  // Замена всей компании заново инициализирует форму и стирает несохранённые поля.
+  company.value.officials = officials
+  const party = documentContext.partyByCompanyId(company.value.id)
+  if (party) party.officials = officials.map(person => ({ ...person }))
+}
 
 /** 0 — Данные компании, 1 — Данные заполнения (ТЗ_15 §7.1) */
 const activeTab = ref('0')
@@ -27,7 +39,7 @@ const loadCompany = async () => {
   loading.value = true
   error.value = undefined
   try {
-    company.value = await getMyCompany()
+    company.value = await loadProfileCompany()
     isNewCompany.value = false
   } catch (e: any) {
     if (e.message === 'COMPANY_NOT_FOUND') {
@@ -243,6 +255,7 @@ onMounted(() => {
         :loading="loading"
         :is-new-company="isNewCompany"
         @save="handleSave"
+        @update:officials="updateOfficials"
         @logo-upload="handleLogoUpload"
         @logo-updated="handleLogoUpdated"
       />

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional, List
 
-from pydantic import BaseModel, Field, computed_field, ConfigDict
+from pydantic import BaseModel, Field, computed_field, ConfigDict, field_validator
 
 from app.api.products.models.product import ProductType
 from app.core.config import settings
@@ -19,25 +19,24 @@ class ProductBase(BaseModel):
     gross_weight: Optional[float] = Field(None, ge=0)
 
 
-class ProductCreate(ProductBase):
+class AccountingCode(BaseModel):
+    accounting_code: str | None = Field(None, max_length=100)
+
+    @field_validator("accounting_code")
+    @classmethod
+    def normalize_code(cls, value: str | None) -> str | None:
+        return value.strip() or None if value else None
+
+
+class ProductCreate(ProductBase, AccountingCode):
     characteristics: List[dict] = []
 
 
-class ProductCreateWithFiles(BaseModel):
+class ProductCreateWithFiles(ProductCreate):
     """Схема для создания продукта с файлами"""
-    name: str = Field(..., min_length=1, max_length=255)
-    description: Optional[str] = None
-    article: str = Field(..., min_length=1, max_length=100)
-    type: ProductType = ProductType.GOOD
-    price: float = Field(..., gt=0)
-    unit_of_measurement: Optional[str] = Field(None, max_length=100)
-    is_hidden: bool = False
-    net_weight: Optional[float] = Field(None, ge=0)
-    gross_weight: Optional[float] = Field(None, ge=0)
-    characteristics: List[dict] = []
 
 
-class ProductUpdate(BaseModel):
+class ProductUpdate(AccountingCode):
     name: Optional[str] = Field(None, min_length=1, max_length=255)
     description: Optional[str] = None
     article: Optional[str] = Field(None, min_length=1, max_length=100)
@@ -50,7 +49,7 @@ class ProductUpdate(BaseModel):
     gross_weight: Optional[float] = Field(None, ge=0)
 
 
-class ProductResponse(ProductBase):
+class CatalogProductResponse(ProductBase):
     id: int
     slug: str
     raw_images: List[str] = Field(alias="images")
@@ -68,6 +67,10 @@ class ProductResponse(ProductBase):
         from_attributes=True,
         populate_by_name=True
     )
+
+
+class ProductResponse(CatalogProductResponse, AccountingCode):
+    """Карточка владельца с внутренним кодом."""
 
 
 class ProductPublicItemResponse(ProductBase):
@@ -90,11 +93,15 @@ class ProductPublicItemResponse(ProductBase):
     )
 
 
-class ProductListResponse(BaseModel):
-    products: List[ProductResponse]
+class CatalogProductListResponse(BaseModel):
+    products: List[CatalogProductResponse]
     total: int
     page: int
     per_page: int
+
+
+class ProductListResponse(CatalogProductListResponse):
+    products: List[ProductResponse]
 
 
 class ProductWithCompanyResponse(ProductBase):

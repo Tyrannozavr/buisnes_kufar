@@ -160,6 +160,19 @@ BUYER_NO_CONTRACT_COMPANY = {
     "vat_rate": 0,
 }
 
+IP_USER = {
+    "email": "ip-upd@example.com", "first_name": "Мария", "last_name": "Тестова",
+    "patronymic": "Ивановна", "phone": "79001234016",
+}
+IP_COMPANY = {
+    **BUYER_NO_CONTRACT_COMPANY,
+    "type": "ИП", "name": "ИП Тестова М. И.", "slug": "test-ip-upd",
+    "full_name": "Индивидуальный предприниматель Тестова Мария Ивановна",
+    "description": "ТЗ_УПД §1.5 — реквизиты ИП",
+    "inn": "770708389516", "ogrn": "326770000000016", "kpp": "",
+    "email": IP_USER["email"], "phone": "+" + IP_USER["phone"],
+}
+
 # --- ТЗ_15 §5.6: перевозчик / экспедитор ---
 CARRIER_USER = {
     "email": "carrier@gmail.com",
@@ -246,12 +259,22 @@ SELLER_OFFICIAL = {
     "base_document_name": "",
 }
 
+SELLER_ACCOUNTANT = {
+    "role": "accountant",
+    "position": "Главный бухгалтер",
+    "full_name": "Смирнова Елена Викторовна",
+    "is_base": True,
+    "base_document": "приказа",
+    "base_document_number": "002/Б",
+    "base_document_date": date(2026, 2, 2),
+}
+
 UNITS_DATA = [
     ("Штука", "шт", "796"),
     ("Бобина", "боб", "616"),
     ("Лист", "л.", "625"),
     ("Набор", "набор", "704"),
-    ("Пара", "пар", "715"),
+    ("Пара (2 шт.)", "пар", "715"),
     ("Рулон", "рул", "736"),
     ("Миллиметр", "мм", "003"),
     ("Сантиметр", "см", "004"),
@@ -331,6 +354,7 @@ CHECKOUT_CATALOG = [
     {
         "slug": "test-checkout-bolt-m8",
         "name": "Болт М8 (checkout)",
+        "accounting_code": "000042",
         "article": "CHK-BOLT-M8",
         "type": ProductType.GOOD,
         "price": 15.00,
@@ -359,17 +383,14 @@ FILL_ADDRESSES_SEED = [
 
 
 async def ensure_units(session) -> None:
-    count = (
-        await session.execute(select(UnitOfMeasurement))
-    ).scalars().all()
-    if count:
-        print(f"  units EXISTS: {len(count)} записей")
-        return
-
+    # Существующие обозначения не меняем: их используют товары и документы.
+    # Один код может соответствовать нескольким обозначениям (мл и см³).
+    existing = set(await session.scalars(select(UnitOfMeasurement.symbol)))
     for name, symbol, code in UNITS_DATA:
-        session.add(UnitOfMeasurement(name=name, symbol=symbol, code=code))
+        if symbol not in existing:
+            session.add(UnitOfMeasurement(name=name, symbol=symbol, code=code))
     await session.flush()
-    print(f"  units CREATED: {len(UNITS_DATA)} записей ОКЕИ")
+    print("  units: справочник ОКЕИ дополнен")
 
 
 async def upsert_company(session, data: dict) -> Company:
@@ -495,6 +516,7 @@ async def ensure_company_official(
             select(CompanyOfficial).where(
                 CompanyOfficial.company_id == company_id,
                 CompanyOfficial.full_name == payload["full_name"],
+                CompanyOfficial.role.is_(None),
             )
         )
     ).scalar_one_or_none()
@@ -510,7 +532,36 @@ async def ensure_company_official(
 
 
 async def ensure_seller_official(session, company_id: int) -> None:
-    await ensure_company_official(session, company_id, SELLER_OFFICIAL, label="seller")
+    # Не перезаписываем руководителя, которого уже меняли при ручной проверке.
+    director_id = await session.scalar(
+        select(CompanyOfficial.id).where(
+            CompanyOfficial.company_id == company_id,
+            CompanyOfficial.role == "director",
+        )
+    )
+    if director_id is None:
+        await ensure_company_official(
+            session, company_id, {**SELLER_OFFICIAL, "role": "director"}, label="seller"
+        )
+
+    # Не меняем ни существующего бухгалтера, ни однофамильцев из общего реестра.
+    accountant = await session.scalar(
+        select(CompanyOfficial).where(
+            CompanyOfficial.company_id == company_id,
+            CompanyOfficial.role == "accountant",
+        )
+    )
+    if accountant is None:
+        session.add(CompanyOfficial(company_id=company_id, **SELLER_ACCOUNTANT))
+        print("  official CREATED (seller accountant)")
+    elif (
+        accountant.full_name == SELLER_ACCOUNTANT["full_name"]
+        and accountant.position == SELLER_ACCOUNTANT["position"]
+        and not any((accountant.is_base, accountant.base_document, accountant.base_document_name,
+                     accountant.base_document_number, accountant.base_document_date))
+    ):
+        for key in ("is_base", "base_document", "base_document_number", "base_document_date"):
+            setattr(accountant, key, SELLER_ACCOUNTANT[key])
 
 
 async def ensure_fill_addresses(session, company_id: int) -> None:
@@ -960,6 +1011,10 @@ async def main() -> None:
         print("\nПокупатель без договоров (§3.1):")
         buyer_no_contract = await upsert_company(session, BUYER_NO_CONTRACT_COMPANY)
         await upsert_user(session, BUYER_NO_CONTRACT_USER, buyer_no_contract.id)
+
+        print("\nИП (ТЗ_УПД §1.5):")
+        ip_company = await upsert_company(session, IP_COMPANY)
+        await upsert_user(session, IP_USER, ip_company.id)
 
         print("\nПеревозчик (ТЗ_15 §5.6):")
         carrier_company = await upsert_company(session, CARRIER_COMPANY)

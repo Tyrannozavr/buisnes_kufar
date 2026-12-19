@@ -35,7 +35,26 @@ def upgrade() -> None:
         from app.api.messages.models import message  # noqa: F401
         from app.api.authentication.models import employee  # noqa: F401
         from app.api.purchases import models as purchases_models  # noqa: F401
-        Base.metadata.create_all(bind=conn)
+        # Only bootstrap the original tables. Orders and contracts must start
+        # with their historical schemas, not today's versioned ORM models.
+        initial = sa.MetaData()
+        for name in (
+            "password_reset_tokens", "password_recovery_codes", "units_of_measurement",
+            "countries", "federal_districts", "regions", "cities", "companies", "users",
+            "announcements", "company_relations", "products", "registration_tokens",
+            "email_change_tokens", "employees", "chats", "messages", "chat_participants",
+            "employee_permissions",
+        ):
+            Base.metadata.tables[name].to_metadata(initial)
+        # Base document fields and the director role have their own revisions.
+        sa.Table(
+            "company_officials", initial,
+            sa.Column("id", sa.Integer, primary_key=True, index=True),
+            sa.Column("company_id", sa.Integer, sa.ForeignKey("companies.id"), nullable=False),
+            sa.Column("position", sa.String(100), nullable=False),
+            sa.Column("full_name", sa.String(255), nullable=False),
+        )
+        initial.create_all(bind=conn)
 
 
 def downgrade() -> None:

@@ -236,7 +236,9 @@ class CompanyRepository:
         if user.patronymic:
             full_name_parts.append(user.patronymic)
 
-        user_full_name = " ".join(full_name_parts) if full_name_parts else "Не указано"
+        user_full_name = " ".join(part.strip() for part in full_name_parts if part.strip())
+        if not user_full_name or len(user_full_name) > 255:
+            user_full_name = "Не указано"
 
         # Проверяем, существует ли компания с таким ИНН
         from sqlalchemy import select

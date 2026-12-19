@@ -1,4 +1,5 @@
 export interface Product {
+  accounting_code?: string | null;
   id: number;
   company_id: number;
   name: string;
@@ -22,6 +23,7 @@ export interface Product {
 }
 
 export interface ProductResponse {
+  accounting_code?: string | null;
   id: number;
   company_id: number;
   name: string;

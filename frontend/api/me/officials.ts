@@ -1,4 +1,5 @@
-import type{ OfficialsResponse } from '~/types/dealResponse'
+import type { OfficialsResponse } from '~/types/dealResponse'
+import type { CompanyOfficialBase } from '~/types/company'
 
 export const AUTH_API = {
     OFFICIALS: '/v1/company/me/officials',

@@ -1,11 +1,16 @@
+export type OfficialRole = 'director' | 'accountant'
+
 export interface OfficialsResponse {
 	id: number
 	company_id: number
+	role?: OfficialRole | null
 	full_name: string
 	position: string
 	is_base: boolean
 	base_document: string
 	base_document_name: string
+	base_document_number?: string | null
+	base_document_date?: string | null
 }
 
 export interface DealPurchaseResponse {

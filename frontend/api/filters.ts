@@ -5,6 +5,8 @@ export interface ProductFiltersResponse {
   federal_districts: FilterItem[]
   regions: FilterItem[]
   cities: FilterItem[]
+  min_price?: number | null
+  max_price?: number | null
 }
 
 export interface ServiceFiltersResponse {
@@ -12,6 +14,8 @@ export interface ServiceFiltersResponse {
   federal_districts: FilterItem[]
   regions: FilterItem[]
   cities: FilterItem[]
+  min_price?: number | null
+  max_price?: number | null
 }
 
 export interface CompanyFiltersResponse {

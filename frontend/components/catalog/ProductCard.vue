@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type {ProductItemPublic} from '~/types/product'
+import type { ProductItemPublic } from '~/types/product'
 import { useCart } from '~/composables/useCart'
 import QuantityControls from '~/components/ui/QuantityControls.vue'
-import { useUserStore } from '~/stores/user';
+import { useUserStore } from '~/stores/user'
 
 const props = defineProps<{
   product: ProductItemPublic
@@ -12,117 +12,104 @@ const { handleAddToCart, handleDecreaseQuantity, getQuantity, updateQuantity } =
 const quantity = computed(() => getQuantity(props.product.slug))
 const userStore = useUserStore()
 
-// Функция для ограничения длины имени продукта
-const truncateName = (name: string, maxLength: number) => {
-  if (name.length <= maxLength) return name
-  return name.substring(0, maxLength) + '...'
-}
-
-// Проверяем, что пользователь не смотрит на свой товар
-const isOwnCompany = computed(() => {
-  if (!userStore.isAuthenticated) return false
-  // Сравниваем по ID или по названию компании
-  return props.product.company_id === userStore.companyId 
-})
-
-// Показываем кнопку только если пользователь аутентифицирован и это не его продукт
-const shouldShowButton = computed(() => {
-  return userStore.isAuthenticated && !isOwnCompany.value
-})
-
+const shouldShowButton = computed(() =>
+  userStore.isAuthenticated && props.product.company_id !== userStore.companyId,
+)
 </script>
 
 <template>
-  <div class="product-card">
-    <NuxtLink :to="`/catalog/items/${product.slug}`" class="product-link">
+  <article class="product-card">
+    <NuxtLink :to="`/catalog/items/${product.slug}`" class="product-content">
       <div class="product-image">
-        <img :src="product.logo_url || '/images/placeholder.png'" :alt="product.name">
+        <img v-if="product.logo_url" :src="product.logo_url" :alt="product.name">
+        <UIcon v-else :name="product.type === 'Услуга' ? 'i-heroicons-wrench-screwdriver' : 'i-heroicons-cube'"
+          class="size-10 text-slate-400" />
+        <span class="product-type">{{ product.type }}</span>
       </div>
-      <div class="product-content">
-        <div class="product-info">
-          <h3 class="product-name" :title="product.name">
-            {{ truncateName(product.name, 50) }}
-          </h3>
-          <p class="product-type">{{ product.type }}</p>
-          <p class="product-price">
-            {{ catalogPrice(product.price) }}
-          </p>
-        </div>
+      <div class="product-info">
+        <h3 class="product-name" :title="product.name">{{ product.name }}</h3>
+        <p v-if="product.article" class="truncate text-xs text-slate-500" :title="product.article">
+          Арт. {{ product.article }}
+        </p>
+        <p class="product-price">
+          {{ catalogPrice(product.price) }}
+          <span v-if="product.unit_of_measurement" class="text-sm font-normal text-slate-500">
+            / {{ product.unit_of_measurement }}
+          </span>
+        </p>
       </div>
     </NuxtLink>
     <div v-if="shouldShowButton" class="product-actions">
-      <div v-if="quantity > 0" class="quantity-controls">
-        <QuantityControls
-          :quantity="quantity"
-          @update:quantity="(qty: number) => updateQuantity(product.slug, qty)"
-          @remove="() => handleDecreaseQuantity(product.slug, quantity)"
-        />
-      </div>
-      <button 
-        v-else 
-        class="action-btn add-to-cart"
-        @click.stop="handleAddToCart(product)"
-      >
+      <QuantityControls
+        v-if="quantity > 0"
+        :quantity="quantity"
+        @update:quantity="(qty: number) => updateQuantity(product.slug, qty)"
+        @remove="() => handleDecreaseQuantity(product.slug, quantity)"
+      />
+      <button v-else type="button" @click.stop="handleAddToCart(product)">
+        <UIcon name="i-heroicons-shopping-cart" class="size-5 shrink-0 text-gray-400" />
         Добавить в корзину
       </button>
     </div>
-  </div>
+  </article>
 </template>
 
 <style scoped>
 .product-card {
   background: white;
-  border-radius: 8px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 5%);
   overflow: hidden;
-  transition: all 0.3s ease;
+  transition: box-shadow 0.2s ease;
   display: flex;
   flex-direction: column;
   height: 100%;
 }
 
-.product-link {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  text-decoration: none;
-  color: inherit;
-}
-
-.product-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+.product-card:hover, .product-card:focus-within {
+  box-shadow: 0 4px 12px rgb(15 23 42 / 10%);
 }
 
 .product-image {
-  width: 100%;
-  height: 180px;
-  overflow: hidden;
   position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 10rem;
+  background: var(--ui-bg-muted);
+  overflow: hidden;
 }
 
 .product-image img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center;
 }
 
 .product-content {
   display: flex;
   flex-direction: column;
   flex: 1;
-  justify-content: space-between;
-  padding: 1rem;
 }
 
 .product-info {
-  flex-grow: 1;
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  align-items: start;
+  gap: 0.25rem;
+  padding: 0.75rem;
 }
 
 .product-name {
-  margin: 0 0 0.5rem;
+  margin: 0;
   font-size: 1rem;
+  color: var(--ui-text-highlighted);
   font-weight: 600;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -130,58 +117,56 @@ const shouldShowButton = computed(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: 1.4;
-  height: 2.8rem;
+  overflow-wrap: anywhere;
 }
 
 .product-type {
-  color: #666;
-  margin: 0 0 0.5rem;
-  font-size: 0.875rem;
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 95%);
+  color: var(--ui-text-toned);
+  font-size: 0.75rem;
+  font-weight: 500;
 }
 
 .product-price {
-  font-size: 1.25rem;
+  font-size: 1.125rem;
   font-weight: 600;
-  color: #4CAF50;
-  margin: 0;
+  color: var(--color-emerald-700);
+  margin: 0.125rem 0 0;
+  overflow-wrap: anywhere;
 }
 
 .product-actions {
-  margin-top: 1rem;
-  padding: 1rem;
-  border-top: 1px solid #eee;
+  display: grid;
+  justify-items: stretch;
+  min-width: 0;
+  padding: 0 0.75rem 0.75rem;
 }
 
-.action-btn {
-  width: 100%;
-  padding: 0.625rem;
-  border: none;
+.product-actions > button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  min-height: 40px;
+  border: 1px solid var(--ui-border);
   border-radius: 6px;
-  cursor: pointer;
+  color: var(--ui-text);
   font-size: 0.875rem;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s ease;
+  cursor: pointer;
+  transition: background-color 150ms;
 }
 
-.action-btn:hover {
-  transform: translateY(-1px);
+.product-actions > button:hover {
+  background: var(--ui-bg-muted);
 }
 
-.add-to-cart {
-  background-color: #4CAF50;
-  color: white;
-}
-
-.add-to-cart:hover {
-  background-color: #388E3C;
-}
-
-.quantity-controls {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.product-actions > button:focus-visible {
+  outline: 2px solid var(--ui-primary);
 }
 </style>

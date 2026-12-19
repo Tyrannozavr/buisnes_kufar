@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 
 from pydantic import BaseModel
 
@@ -14,6 +14,8 @@ class ProductFiltersResponse(BaseModel):
     federal_districts: List[FilterItem]
     regions: List[FilterItem]
     cities: List[FilterItem]
+    min_price: Optional[float] = None
+    max_price: Optional[float] = None
 
 
 class ServiceFiltersResponse(BaseModel):
@@ -21,6 +23,8 @@ class ServiceFiltersResponse(BaseModel):
     federal_districts: List[FilterItem]
     regions: List[FilterItem]
     cities: List[FilterItem]
+    min_price: Optional[float] = None
+    max_price: Optional[float] = None
 
 
 class CityProductCount(BaseModel):

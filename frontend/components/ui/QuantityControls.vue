@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { ref, nextTick } from 'vue'
-
 const props = defineProps<{
   quantity: number
   disabled?: boolean
@@ -11,42 +9,42 @@ const emit = defineEmits<{
   'remove': []
 }>()
 
-const isEditing = ref(false)
-const inputValue = ref('')
+const inputValue = ref(String(props.quantity))
+const inputRef = ref<HTMLInputElement | null>(null)
+
+watch(() => props.quantity, (value) => {
+  inputValue.value = String(value)
+})
+
+const commitQuantity = () => {
+  const newQuantity = parseInt(inputValue.value, 10) || 0
+  if (newQuantity > 0) {
+    if (newQuantity !== props.quantity) {
+      emit('update:quantity', newQuantity)
+    }
+    inputValue.value = String(newQuantity)
+    return
+  }
+  inputValue.value = String(props.quantity)
+}
 
 const handleQuantityInput = (event: Event) => {
   const target = event.target as HTMLInputElement
-  const value = target.value.replace(/[^\d]/g, '')
-  inputValue.value = value
+  inputValue.value = target.value.replace(/[^\d]/g, '')
 }
 
-const handleQuantityBlur = () => {
-  const newQuantity = parseInt(inputValue.value) || 0
-  if (newQuantity > 0) {
-    emit('update:quantity', newQuantity)
-  } else {
-    inputValue.value = props.quantity.toString()
-  }
-  isEditing.value = false
+const handleQuantityBlur = (event: Event) => {
+  const target = event.target as HTMLInputElement
+  inputValue.value = target.value.replace(/[^\d]/g, '')
+  commitQuantity()
 }
 
 const handleQuantityKeydown = (event: KeyboardEvent) => {
   if (event.key === 'Enter') {
-    handleQuantityBlur()
+    event.preventDefault()
+    commitQuantity()
+    inputRef.value?.blur()
   }
-}
-
-const startEditing = () => {
-  inputValue.value = props.quantity.toString()
-  isEditing.value = true
-  // Фокусируемся на поле ввода после его появления
-  nextTick(() => {
-    const input = document.querySelector('.quantity-input') as HTMLInputElement
-    if (input) {
-      input.focus()
-      input.select()
-    }
-  })
 }
 
 const handleDecrease = () => {
@@ -63,86 +61,122 @@ const handleIncrease = () => {
 </script>
 
 <template>
-  <div class="flex items-center space-x-2">
-    <UButton
-      color="neutral"
-      variant="soft"
-      icon="i-heroicons-minus"
+  <div class="quantity-controls">
+    <button
+      type="button"
+      class="quantity-btn"
+      aria-label="Уменьшить количество"
       :disabled="disabled"
       @click="handleDecrease"
-    />
-
-    <div
-      v-if="!isEditing"
-      class="quantity-display"
-      title="Нажмите для ввода количества"
-      @click="startEditing"
     >
-      <span>{{ quantity }}</span>
-      <UIcon name="i-heroicons-pencil-square" class="w-3 h-3 ml-1 text-gray-400" />
-    </div>
+      <UIcon name="i-lucide-minus" class="quantity-btn-icon" />
+    </button>
+
     <input
-      v-else
-      ref="quantityInput"
-      v-model="inputValue"
+      ref="inputRef"
+      :value="inputValue"
       type="text"
+      inputmode="numeric"
+      size="1"
       class="quantity-input"
-      placeholder="Введите количество"
+      aria-label="Количество"
+      :disabled="disabled"
       @input="handleQuantityInput"
       @blur="handleQuantityBlur"
       @keydown="handleQuantityKeydown"
-    />
+      @focus="($event.target as HTMLInputElement).select()"
+    >
 
-    <UButton
-      color="neutral"
-      variant="soft"
-      icon="i-heroicons-plus"
+    <button
+      type="button"
+      class="quantity-btn"
+      aria-label="Увеличить количество"
       :disabled="disabled"
       @click="handleIncrease"
-    />
+    >
+      <UIcon name="i-lucide-plus" class="quantity-btn-icon" />
+    </button>
   </div>
 </template>
 
 <style scoped>
-.quantity-display {
-  min-width: 40px;
-  height: 28px;
-  display: flex;
+.quantity-controls {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
   align-items: center;
-  justify-content: center;
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: #2d3748;
-  cursor: text;
-  padding: 0 0.5rem;
-  border: 1px solid #e2e8f0;
-  border-radius: 4px;
-  background: white;
-  transition: all 0.2s ease;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
-.quantity-display:hover {
-  border-color: #4CAF50;
+.quantity-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border: 1px solid #dce3ee;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #334155;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.quantity-btn:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #b8c5d6;
+}
+
+.quantity-btn:focus-visible {
+  outline: 2px solid #00be83;
+  outline-offset: 2px;
+}
+
+.quantity-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.quantity-btn-icon {
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
 }
 
 .quantity-input {
-  width: 80px;
-  height: 28px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid #dce3ee;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 500;
   text-align: center;
-  border: 1px solid #4CAF50;
-  border-radius: 4px;
-  font-size: 0.875rem;
-  padding: 0 0.5rem;
-  outline: none;
-  background: white;
+  cursor: text;
+}
+
+.quantity-input:hover:not(:disabled) {
+  border-color: #b8c5d6;
 }
 
 .quantity-input:focus {
-  border-color: #4CAF50;
-  box-shadow: 0 0 0 2px rgba(76, 175, 80, 0.1);
+  outline: none;
+  border-color: #00be83;
+  box-shadow: 0 0 0 3px rgba(0, 190, 131, 0.10);
 }
 
-.quantity-input::placeholder {
-  color: #a0aec0;
+.quantity-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 </style>

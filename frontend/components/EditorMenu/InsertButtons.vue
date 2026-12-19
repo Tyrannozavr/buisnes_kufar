@@ -2,6 +2,7 @@
 import { Editor } from '~/constants/keys'
 import { useDeals } from '~/composables/useDeals'
 import { useBillFillState } from '~/composables/useBillFillState'
+import OrderPricePicker from './OrderPricePicker.vue'
 
 const toast = useToast()
 const route = useRoute()
@@ -92,6 +93,7 @@ const applyFill = () => {
 				/>
 			</span>
 		</UTooltip>
+		<OrderPricePicker v-if="activeTab === '0' && !isBuyer" />
 
 		<UModal v-model:open="confirmOpen" title="Данные будут изменены. Продолжить?">
 			<template #body>

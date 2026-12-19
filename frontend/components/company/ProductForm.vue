@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { Product } from '~/types/product'
+import { productDraft } from '~/utils/productDraft'
 import OkeiPicker from './OkeiPicker.vue'
 import { uploadProductImages, deleteProductImage } from '~/api/me/products'
 
 const props = defineProps({
+  saving: Boolean,
   product: {
     type: Object as PropType<Product | null>,
     default: null
@@ -14,25 +16,13 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['save', 'update:modelValue']);
+const emit = defineEmits(['save', 'update:modelValue', 'images-updated']);
+const formId = useId()
 
-// Form data with default values
-const formData = ref({
-  type: 'Товар' as 'Товар' | 'Услуга',
-  accounting_code: '',
-  article: '',
-  name: '',
-  description: '',
-  price: 0 as number,
-  unit_of_measurement: 'шт',
-  net_weight: null as number | null,
-  gross_weight: null as number | null,
-  characteristics: [] as Array<{ name: string; value: string }>,
-  images: [] as string[],
-  selectedFiles: [] as File[]
-});
+const formData = ref(productDraft())
 
 const loading = ref(false);
+const busy = computed(() => props.saving || loading.value)
 
 const pickerOpen = ref(false)
 function selectUnit(symbol: string) {
@@ -41,40 +31,12 @@ function selectUnit(symbol: string) {
 }
 
 // Повторное открытие той же карточки не должно возвращать несохранённый черновик.
-watch(() => props.modelValue, (open) => {
+watch(() => props.modelValue, (open, _, onCleanup) => {
   if (!open) return
-  const newProduct = props.product
-  if (newProduct) {
-    formData.value = {
-      type: newProduct.type,
-      accounting_code: newProduct.accounting_code ?? '',
-      article: newProduct.article || '',
-      name: newProduct.name || '',
-      description: newProduct.description || '',
-      price: newProduct.price || 0,
-      unit_of_measurement: newProduct.unit_of_measurement || 'шт',
-      net_weight: newProduct.net_weight ?? null,
-      gross_weight: newProduct.gross_weight ?? null,
-      characteristics: [...(newProduct.characteristics || [])],
-      images: [...(newProduct.images || [])],
-      selectedFiles: []
-    };
-  } else {
-    // Reset form for new product
-    formData.value = {
-      type: 'Товар',
-      accounting_code: '',
-      article: '',
-      name: '',
-      description: '',
-      price: 0,
-      unit_of_measurement: 'шт',
-      net_weight: null,
-      gross_weight: null,
-      characteristics: [],
-      images: [],
-      selectedFiles: []
-    };
+  pickerOpen.value = false
+  formData.value = productDraft(props.product)
+  if (!props.product) {
+    onCleanup(() => formData.value.images.forEach(url => URL.revokeObjectURL(url)))
   }
 }, { immediate: true });
 
@@ -91,18 +53,19 @@ const removeCharacteristic = (index: number) => {
 // Handle image upload for new products
 const handleImageUpload = async (event: Event) => {
   const target = event.target as HTMLInputElement;
-  const files = target.files;
-  if (!files || files.length === 0) return;
+  const files = Array.from(target.files ?? [])
+  target.value = ''
+  if (busy.value || !files.length) return
 
   if (props.product?.id) {
     // Для существующих продуктов - загружаем через API
     loading.value = true;
     try {
-      const fileArray = Array.from(files) as File[];
-      const response = await uploadProductImages(props.product.id, fileArray);
+      const response = await uploadProductImages(props.product.id, files);
       
       if (response) {
         formData.value.images = response.images;
+        emit('images-updated', response)
         useToast().add({
           title: 'Успешно',
           description: 'Изображения загружены',
@@ -120,22 +83,16 @@ const handleImageUpload = async (event: Event) => {
     }
   } else {
     // Для новых продуктов - добавляем в локальный массив
-    const fileArray = Array.from(files) as File[];
-    formData.value.selectedFiles.push(...fileArray);
-    
-    // Создаем превью для отображения
-    for (const file of fileArray) {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        formData.value.images.push(e.target?.result as string);
-      };
-      reader.readAsDataURL(file);
+    for (const file of files) {
+      formData.value.images.push(URL.createObjectURL(file))
+      formData.value.selectedFiles.push(file)
     }
   }
 };
 
 // Remove an image
 const removeImage = async (index: number) => {
+  if (busy.value) return
   if (props.product?.id) {
     // Для существующих продуктов - удаляем через API
     loading.value = true;
@@ -144,6 +101,7 @@ const removeImage = async (index: number) => {
       
       if (response) {
         formData.value.images = response.images;
+        emit('images-updated', response)
         useToast().add({
           title: 'Успешно',
           description: 'Изображение удалено',
@@ -161,7 +119,8 @@ const removeImage = async (index: number) => {
     }
   } else {
     // Для новых продуктов - удаляем из локальных массивов
-    formData.value.images.splice(index, 1);
+    const [preview] = formData.value.images.splice(index, 1)
+    if (preview) URL.revokeObjectURL(preview)
     formData.value.selectedFiles.splice(index, 1);
   }
 };
@@ -174,6 +133,7 @@ const parseOptionalWeight = (value: number | string | null | undefined): number 
 
 // Submit form
 const handleSubmit = () => {
+  if (busy.value) return
   // Новые позиции — товары, при редактировании сохраняем исходный тип.
   const { images, selectedFiles, ...rest } = formData.value;
   const submitData = {
@@ -195,20 +155,20 @@ const fileInputRef = ref<HTMLInputElement | null>(null);
 
 // Trigger file input click
 const triggerFileInput = () => {
-  if (fileInputRef.value) {
+  if (!busy.value && fileInputRef.value) {
     fileInputRef.value.click();
   }
 };
 
 // Update the close handler
 const handleClose = () => {
-  emit('update:modelValue', false);
+  if (!busy.value) emit('update:modelValue', false);
 };
 </script>
 
 
 <template>
-  <UModal :open="modelValue" @update:open="emit('update:modelValue', $event)">
+  <UModal :open="modelValue" :dismissible="!busy" @update:open="!$event && handleClose()">
     <template #header>
       <div class="flex justify-between items-center">
         <h3 class="text-xl font-semibold">
@@ -218,13 +178,14 @@ const handleClose = () => {
           color="neutral"
           variant="ghost"
           icon="i-heroicons-x-mark"
+          :disabled="busy"
           @click="handleClose"
         />
       </div>
     </template>
     <template #body>
       <div class="p-4">
-        <form class="space-y-6" @submit.prevent="handleSubmit">
+        <form :id="formId" class="space-y-6" :inert="saving" @submit.prevent="handleSubmit">
           <!-- Изображения (для всех продуктов) -->
           <UFormField label="Изображения">
             <div class="space-y-4">
@@ -287,6 +248,7 @@ const handleClose = () => {
           <UFormField label="Артикул" required>
             <UInput
               v-model="formData.article"
+              required
               placeholder="Введите артикул продукта"
               class="min-w-full"
 
@@ -296,6 +258,7 @@ const handleClose = () => {
           <UFormField label="Наименование" required>
             <UInput
               v-model="formData.name"
+              required
               placeholder="Введите наименование продукта"
               class="min-w-full"
 
@@ -312,11 +275,12 @@ const handleClose = () => {
           </UFormField>
 
           <div class="grid grid-cols-2 items-end gap-4">
-            <UFormField label="Цена" class="min-w-0">
+            <UFormField label="Цена" class="min-w-0" required>
               <UInput
                 v-model="formData.price"
                 type="number"
-                min="0"
+                required
+                min="0.01"
                 step="0.01"
                 placeholder="Введите цену"
                 class="flex w-full"
@@ -337,24 +301,26 @@ const handleClose = () => {
             </UFormField>
           </div>
 
-          <div class="grid grid-cols-2 gap-4">
-            <UFormField label="Вес нетто">
+          <div v-if="formData.type === 'Товар'" class="grid grid-cols-2 gap-4">
+            <UFormField label="Вес нетто, кг" required>
               <UInput
                 v-model="formData.net_weight"
                 type="number"
                 min="0"
                 step="0.001"
-                placeholder="Необязательно"
+                required
+                placeholder="0,000"
                 class="min-w-full"
               />
             </UFormField>
-            <UFormField label="Вес брутто">
+            <UFormField label="Вес брутто, кг" required>
               <UInput
                 v-model="formData.gross_weight"
                 type="number"
                 min="0"
                 step="0.001"
-                placeholder="Необязательно"
+                required
+                placeholder="0,000"
                 class="min-w-full"
               />
             </UFormField>
@@ -404,6 +370,7 @@ const handleClose = () => {
         <UButton
           color="neutral"
           variant="outline"
+          :disabled="busy"
           @click="handleClose"
         >
           Отмена
@@ -411,7 +378,10 @@ const handleClose = () => {
         
         <UButton
           color="primary"
-          @click="handleSubmit"
+          :form="formId"
+          type="submit"
+          :loading="saving"
+          :disabled="busy"
         >
           {{ product ? 'Сохранить изменения' : 'Добавить продукт' }}
         </UButton>

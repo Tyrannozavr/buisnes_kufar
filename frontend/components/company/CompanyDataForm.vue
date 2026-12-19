@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onMounted, ref, watch} from 'vue'
+import {ref, watch} from 'vue'
 import type {
   BusinessType,
   CompanyDataFormProps,
@@ -10,8 +10,6 @@ import type {
   TradeActivity
 } from '~/types/company'
 import type {LocationItem} from '~/types/location'
-import {useLocationsDbApi} from '~/api/locations-db'
-import {useUserStore} from '~/stores/user'
 import {uploadCompanyLogo} from '~/api/companyOwner'
 import { registrationErrors, registrationFields } from '~/utils/companyRegistration'
 
@@ -20,109 +18,11 @@ const props = defineProps<CompanyDataFormProps>()
 const emit = defineEmits<{
   (e: 'save', data: CompanyUpdate): void
   (e: 'update:officials', officials: CompanyOfficial[]): void
-  (e: 'logo-upload', file: File): void
   (e: 'logo-updated', data: CompanyResponse): void
 }>()
 
-const userStore = useUserStore()
+const uploadingLogo = ref(false)
 const fileInputRef = ref<HTMLInputElement | null>(null)
-
-const { 
-  countryOptions,
-  federalDistrictOptions,
-  regionOptions,
-  cityOptions,
-  loadCountries,
-  loadFederalDistricts,
-  loadRegions,
-  loadCities,
-  searchCities
-} = useLocationsDbApi()
-
-// Загружаем списки локаций
-const countries = ref<LocationItem[]>([])
-const federalDistricts = ref<LocationItem[]>([])
-const regions = ref<LocationItem[]>([])
-const cities = ref<LocationItem[]>([])
-
-// Добавляем состояние для поискового запроса города
-const citySearchQuery = ref('')
-const citySearchTimeout = ref<ReturnType<typeof setTimeout> | null>(null)
-
-// Добавляем состояние для отслеживания, был ли город выбран пользователем
-const isCityManuallyChanged = ref(false)
-
-// Функция для поиска городов с задержкой
-const handleCitySearch = async (query: string) => {
-  citySearchQuery.value = query // Обновляем значение поискового запроса
-  isCityManuallyChanged.value = true // Отмечаем, что пользователь начал изменять город
-
-  // Очищаем предыдущий таймаут
-  if (citySearchTimeout.value) {
-    clearTimeout(citySearchTimeout.value)
-  }
-
-  // Если запрос короче 2 символов, очищаем список городов
-  if (query.length < 2) {
-    cities.value = []
-    return
-  }
-
-  // Устанавливаем новый таймаут для поиска
-  citySearchTimeout.value = setTimeout(async () => {
-    try {
-      // Если есть выбранный регион, используем его для поиска
-      if (formState.value.region?.value) {
-        await loadCities(formState.value.country?.value || '', formState.value.region.value)
-      } else {
-        // Иначе используем поиск по имени
-        await searchCities(query, formState.value.country?.value || '')
-      }
-      cities.value = cityOptions.value
-    } catch (error) {
-      console.error('Error searching cities:', error)
-      cities.value = []
-    }
-  }, 300) // Задержка 300мс
-}
-
-// Загружаем страны при монтировании компонента
-onMounted(async () => {
-  await loadCountries()
-  countries.value = countryOptions.value
-  
-  // Если есть данные о стране, загружаем федеральные округа
-  if (props.company?.country === 'Россия') {
-    await loadFederalDistricts('RU')
-    federalDistricts.value = federalDistrictOptions.value
-  }
-  
-  // Если есть данные о регионе, загружаем регионы
-  if (props.company?.region) {
-    await loadRegions(props.company.country, props.company.federal_district)
-    regions.value = regionOptions.value
-  }
-  
-  // Если есть данные о городе, устанавливаем его без дополнительных запросов
-  if (props.company?.city && props.company) {
-    citySearchQuery.value = props.company.city
-    // Создаем объект LocationItem для города
-    formState.value.city = {
-      label: props.company.city,
-      value: props.company.city
-    }
-  }
-})
-
-// Функция для преобразования строки в LocationItem
-const findLocationItem = (items: LocationItem[], value: string): LocationItem | undefined => {
-  return items.find(item => item.value === value)
-}
-
-// Функция для поиска локации по label
-const findLocationByLabel = (items: LocationItem[], label: string): LocationItem | undefined => {
-  return items.find(item => item.label === label)
-}
 
 // Transform company data from snake_case to camelCase
 const transformCompanyData = (companyData: CompanyResponse | undefined): CompanyDataFormState => {
@@ -298,74 +198,7 @@ const formState = ref<CompanyDataFormState>(transformCompanyData(props.company))
 // Обновление формы при изменении props.company
 watch(() => props.company, (newCompany) => {
   formState.value = transformCompanyData(newCompany)
-}, { immediate: true })
-
-// Следим за изменениями списков локаций и устанавливаем значения
-watch(countryOptions, (newCountries) => {
-  if (props.company?.country) {
-    formState.value.country = findLocationItem(newCountries, props.company.country)
-  }
 })
-
-watch(federalDistrictOptions, (newDistricts) => {
-  if (props.company?.federal_district) {
-    formState.value.federalDistrict = findLocationItem(newDistricts, props.company.federal_district)
-  }
-})
-
-watch(regionOptions, (newRegions) => {
-  if (props.company?.region) {
-    formState.value.region = findLocationItem(newRegions, props.company.region)
-  }
-})
-
-watch(cityOptions, (newCities) => {
-  if (props.company?.city) {
-    formState.value.city = findLocationItem(newCities, props.company.city)
-  }
-})
-
-// Обработчик изменения страны
-const handleCountryChange = async (country: LocationItem | undefined) => {
-  formState.value.country = country
-  formState.value.federalDistrict = undefined
-  formState.value.region = undefined
-  formState.value.city = undefined
-  citySearchQuery.value = ''
-  cities.value = []
-  isCityManuallyChanged.value = false // Сбрасываем флаг изменения города
-  
-  if (country?.value === 'RU') {
-    await loadFederalDistricts('RU')
-    federalDistricts.value = federalDistrictOptions.value
-  } else {
-    federalDistricts.value = []
-  }
-  
-  if (country?.value) {
-    await loadRegions(country.value)
-    regions.value = regionOptions.value
-  } else {
-    regions.value = []
-  }
-}
-
-// Обработчик изменения федерального округа
-const handleFederalDistrictChange = async (district: LocationItem | undefined) => {
-  formState.value.federalDistrict = district
-  formState.value.region = undefined
-  formState.value.city = undefined
-  citySearchQuery.value = ''
-  cities.value = []
-  isCityManuallyChanged.value = false // Сбрасываем флаг изменения города
-  
-  if (formState.value.country?.value && district?.value) {
-    await loadRegions(formState.value.country.value, district.value)
-    regions.value = regionOptions.value
-  } else {
-    regions.value = []
-  }
-}
 
 const positions = [
   {label: 'Генеральный директор', value: 'Генеральный директор'},
@@ -383,11 +216,13 @@ const handleLogoUpload = async (event: Event) => {
   if (!input.files?.length) return
   
   const file = input.files[0]
-  if (file) {
+  if (file && !uploadingLogo.value && !props.loading) {
+    uploadingLogo.value = true
     try {
       const response = await uploadCompanyLogo(file)
       if (response) {
-        formState.value.logo = response.logo_url
+        formState.value.logo = response.logo
+        formState.value.logo_url = response.logo_url
         // Emit event with updated company data
         emit('logo-updated', response)
         useToast().add({
@@ -406,11 +241,15 @@ const handleLogoUpload = async (event: Event) => {
         description: message,
         color: 'error'
       })
+    } finally {
+      input.value = ''
+      uploadingLogo.value = false
     }
   }
 }
 
 const handleSubmit = async () => {
+  if (props.loading || uploadingLogo.value) return
 
   const data: CompanyUpdate = transformFormData(formState.value)
 
@@ -465,56 +304,19 @@ const validateForm = () => {
   return errors
 }
 
-// Обновляем обработчик изменения города
-const handleCityChange = (city: LocationItem | undefined) => {
-  formState.value.city = city
-  if (city) {
-    citySearchQuery.value = city.label
-    isCityManuallyChanged.value = true // Отмечаем, что пользователь выбрал город
-  }
-}
-
-// Обновляем обработчик изменения региона
-const handleRegionChange = async (region: LocationItem | undefined) => {
-  formState.value.region = region
-  formState.value.city = undefined
-  citySearchQuery.value = ''
-  cities.value = [] // Очищаем список городов при смене региона
-  isCityManuallyChanged.value = false // Сбрасываем флаг изменения города
-}
-
 // Обработчик обновления должностных лиц
 const handleOfficialsUpdate = (officials: CompanyOfficial[]) => {
   formState.value.officials = officials
   emit('update:officials', officials)
 }
 
-const handleKeydown = (event: KeyboardEvent) => {
-  if (event.key === 'Enter') {
-    event.preventDefault()
-    handleSubmit()
-  }
-}
 </script>
 
 <template>
-  <UCard @keydown="handleKeydown" tabindex="0">
-    <template #header>
-      <div class="flex items-center justify-between">
-        <h3 class="text-xl font-semibold">Данные компании</h3>
-        <UButton
-            color="primary"
-            :loading="loading"
-            class="cursor-pointer"
-            @click="handleSubmit"
-        >
-          Сохранить
-        </UButton>
-      </div>
-    </template>
-
+  <UCard>
     <UForm
         :state="formState"
+        :disabled="loading"
         @submit="handleSubmit"
     >
       <div class="space-y-8">
@@ -523,7 +325,7 @@ const handleKeydown = (event: KeyboardEvent) => {
           <h4 class="text-lg font-medium mb-4 text-gray-700 border-b pb-2">Логотип компании</h4>
           <div class="flex items-center gap-4">
             <UAvatar
-:src="formState.logo_url || undefined"
+                :src="formState.logo_url || undefined"
                 size="xl"
                 :alt="formState.name"
             />
@@ -535,6 +337,8 @@ const handleKeydown = (event: KeyboardEvent) => {
                 @change="handleLogoUpload"
             />
             <UButton
+                type="button"
+                :loading="uploadingLogo"
                 color="secondary"
                 variant="soft"
                 icon="i-heroicons-photo"
@@ -577,10 +381,11 @@ const handleKeydown = (event: KeyboardEvent) => {
       </div>
       <div class="flex">
         <UButton
+            type="submit"
             color="primary"
             :loading="loading"
+            :disabled="uploadingLogo"
             class="w-full mt-3 cursor-pointer"
-            @click="handleSubmit"
         >
           <span class="mx-auto">Сохранить</span>
         </UButton>

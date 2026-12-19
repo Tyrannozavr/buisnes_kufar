@@ -3,7 +3,7 @@ import { ref, onMounted } from 'vue'
 import type { CompanyOfficial, CompanyResponse, CompanyUpdate } from '~/types/company'
 import { useDocumentContextStore } from '~/stores/documentContext'
 import { profileCompanyKey } from '~/utils/profileCompany'
-import { getMyCompany, updateCompany, createCompany, uploadCompanyLogo } from '~/api/companyOwner'
+import { getMyCompany, updateCompany, createCompany } from '~/api/companyOwner'
 import { useUserStore } from '~/stores/user'
 // Company data
 const company = ref<CompanyResponse | null>(null)
@@ -93,9 +93,13 @@ const loadCompany = async () => {
 
 // Handle form submission
 const handleSave = async (data: CompanyUpdate) => {
+  if (loading.value) return
+  loading.value = true
+  error.value = undefined
   try {
     if (isNewCompany.value) {
       company.value = await createCompany(data)
+      isNewCompany.value = false
     } else {
       company.value = await updateCompany(data)
     }
@@ -110,17 +114,18 @@ const handleSave = async (data: CompanyUpdate) => {
       description: 'Данные компании сохранены',
       color: 'success'
     })
-  } catch (error: any) {
+  } catch (failure: any) {
     // Обработка ошибок валидации от бэкенда
     let errorMessage = 'Не удалось сохранить данные компании'
     let errorTitle = 'Ошибка'
     
     // Проверяем наличие детализированной информации об ошибке
-    if (error.data?.detail) {
+    const detail = failure.data?.detail ?? failure.response?.data?.detail
+    if (detail) {
       // Обработка ошибок в формате FastAPI/Pydantic
-      if (Array.isArray(error.data.detail)) {
+      if (Array.isArray(detail)) {
         // Форматируем ошибки валидации в человеческий вид
-        const validationErrors = error.data.detail.map((err: any) => {
+        const validationErrors = detail.map((err: any) => {
           const field = err.loc?.length > 1 ? err.loc[err.loc.length - 1] : 'неизвестное поле'
           const fieldName = getFieldDisplayName(field)
           const message = err.msg || 'Ошибка валидации'
@@ -129,22 +134,8 @@ const handleSave = async (data: CompanyUpdate) => {
         
         errorMessage = validationErrors.join('; ')
         errorTitle = 'Ошибка валидации данных'
-      } else if (typeof error.data.detail === 'string') {
-        errorMessage = error.data.detail
-      }
-    } else if (error.response?.data?.detail) {
-      if (Array.isArray(error.response.data.detail)) {
-        const validationErrors = error.response.data.detail.map((err: any) => {
-          const field = err.loc?.length > 1 ? err.loc[err.loc.length - 1] : 'неизвестное поле'
-          const fieldName = getFieldDisplayName(field)
-          const message = err.msg || 'Ошибка валидации'
-          return `${fieldName}: ${message}`
-        })
-        
-        errorMessage = validationErrors.join('; ')
-        errorTitle = 'Ошибка валидации данных'
-      } else if (typeof error.response.data.detail === 'string') {
-        errorMessage = error.response.data.detail
+      } else if (typeof detail === 'string') {
+        errorMessage = detail
       }
     }
     
@@ -155,6 +146,8 @@ const handleSave = async (data: CompanyUpdate) => {
       color: 'error',
       duration: 8000
     })
+  } finally {
+    loading.value = false
   }
 }
 
@@ -191,29 +184,10 @@ const getFieldDisplayName = (field: string): string => {
   return fieldNames[field] || field
 }
 
-// Handle logo upload
-const handleLogoUpload = async (file: File) => {
-  loading.value = true
-  error.value = undefined
-  try {
-    company.value = await uploadCompanyLogo(file)
-    // Update user store with latest company data
-    if (company.value) {
-      await userStore.login()
-    }
-    useToast().add({ title: 'Успешно', description: 'Логотип компании обновлен', color: 'success' })
-  } catch (e: any) {
-    error.value = e.message || 'Ошибка при загрузке логотипа'
-    useToast().add({ title: 'Ошибка', description: error.value, color: 'error' })
-  } finally {
-    loading.value = false
-  }
-}
-
-// Handle logo update event from form
 const handleLogoUpdated = (data: CompanyResponse) => {
-  company.value = data
-  // Update user store with latest company data
+  if (!company.value) return
+  company.value.logo = data.logo
+  company.value.logo_url = data.logo_url
   userStore.login()
 }
 
@@ -249,17 +223,18 @@ onMounted(() => {
     </div>
 
     <template v-else-if="company">
-      <CompanyDataForm
-        v-if="activeTab === '0'"
-        :company="company"
-        :loading="loading"
-        :is-new-company="isNewCompany"
-        @save="handleSave"
-        @update:officials="updateOfficials"
-        @logo-upload="handleLogoUpload"
-        @logo-updated="handleLogoUpdated"
-      />
-      <CompanyFillDataPanel v-else />
+      <KeepAlive>
+        <CompanyDataForm
+          v-if="activeTab === '0'"
+          :company="company"
+          :loading="loading"
+          :is-new-company="isNewCompany"
+          @save="handleSave"
+          @update:officials="updateOfficials"
+          @logo-updated="handleLogoUpdated"
+        />
+        <CompanyFillDataPanel v-else />
+      </KeepAlive>
     </template>
   </div>
 </template>

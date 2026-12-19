@@ -319,18 +319,11 @@ export const usePurchasesApi = () => {
 
 	const createClosingDocument = async (
 		dealId: number,
-		payload?: { doc_type?: string; number?: string; date?: string },
-	) => {
-		try {
-			return await $api.post(
-				normalizeApiPath(API_URLS.CREATE_CLOSING_DOCUMENT(dealId)),
-				payload ?? { doc_type: 'UPD' },
-			)
-		} catch (error) {
-			console.error("ERROR createClosingDocument:", error)
-			throw error
-		}
-	}
+		payload?: { doc_type?: string; number?: string; date?: string; replace?: boolean; expected_number?: string },
+	) => $api.post(
+		normalizeApiPath(API_URLS.CREATE_CLOSING_DOCUMENT(dealId)),
+		payload ?? { doc_type: 'UPD' },
+	)
 
 	const getCompanyContracts = async (
 		counterpartyCompanyId?: number,

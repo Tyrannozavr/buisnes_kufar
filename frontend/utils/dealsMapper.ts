@@ -142,7 +142,6 @@ export const createBodyForUpdate = (dealId: number): DealUpdate => {
 			cover_letter_check: deal.supplyContract.coverLetterCheck,
 		}
 	}
-	if (deal.closingDocuments) body.closing_documents = deal.closingDocuments
 	if (deal.transportContract) body.transport_contract = deal.transportContract
 	if (deal.othersDocuments) body.others_documents = deal.othersDocuments
 
@@ -160,6 +159,7 @@ export const responseToDeal = (dealResponse: DealResponse): Deal => {
 		totalAmountExclVat: dealResponse.total_amount_excl_vat ?? 0,
 		product: {
 			productList: dealResponse.items.map((item: ProductItemResponse) => ({
+				product_id: item.product_id,
 				name: item.product_name,
 				article: item.product_article ?? "",
 				slug: item.product_slug ?? "",
@@ -168,11 +168,7 @@ export const responseToDeal = (dealResponse: DealResponse): Deal => {
 				price: item.price,
 				amount: item.amount
 			})),
-			amountPrice: dealResponse.amount_with_vat_rate
-				? dealResponse.total_amount +
-					(dealResponse.total_amount * (dealResponse.seller_company.vat_rate ?? 0)) /
-						100
-				: dealResponse.total_amount,
+			amountPrice: dealResponse.total_amount,
 			amountVatRate: dealResponse.amount_vat_rate ?? 0,
 			amountWord: dealResponse.total_amount_word ?? "",
 			comments: dealResponse.comments ?? ""

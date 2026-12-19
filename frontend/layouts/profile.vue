@@ -76,6 +76,11 @@ const navigationItems = computed((): NavigationMenuItem[][] => {
       icon: 'i-heroicons-cube',
       to: '/profile/products',
       active: route.path === '/profile/products'
+    }, {
+      label: 'Прайс-лист',
+      icon: 'i-heroicons-tag',
+      to: '/profile/price-lists',
+      active: route.path === '/profile/price-lists'
     })
   }
 

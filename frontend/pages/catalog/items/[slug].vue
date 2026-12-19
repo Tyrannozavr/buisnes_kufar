@@ -31,14 +31,6 @@ const { data: company, error: companyError } = await useAsyncData(
 const { handleAddToCart, handleIncreaseQuantity, handleDecreaseQuantity, getQuantity } = useCart()
 const quantity = computed(() => getQuantity(slug.value))
 
-const formatPrice = (price: number) => {
-  return new Intl.NumberFormat('ru-RU', {
-    style: 'currency',
-    currency: 'RUB',
-    maximumFractionDigits: 0,
-  }).format(price)
-}
-
 const currentImageIndex = ref(0)
 const setCurrentImage = (index: number) => {
   currentImageIndex.value = index
@@ -149,7 +141,7 @@ const toCartProduct = (): ProductItemPublic | null => {
               <h1 class="text-3xl font-bold mb-2">{{ item.name }}</h1>
               <div class="flex justify-between gap-4 mb-4">
                 <p class="text-2xl font-semibold text-primary-600">
-                  {{ formatPrice(item.price) }}
+                  {{ catalogPrice(item.price) }}
                 </p>
                 <ClientOnly>
                   <div v-if="quantity > 0" class="flex items-center gap-2">

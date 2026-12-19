@@ -42,8 +42,9 @@ export default defineNuxtPlugin(() => {
 
 	watch(
 		accessToken,
-		(token) => {
+		(token, previous) => {
 			if (token) {
+				if (previous) disconnectChatPresence()
 				connectChatPresence()
 				subscribePresenceEvents()
 				void chatUnreadStore.refresh()

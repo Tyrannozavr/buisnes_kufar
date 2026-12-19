@@ -2,8 +2,13 @@ import { defineStore } from "pinia"
 import type { Company, Deal, Official, ProductItem } from "~/types/dealState"
 import numberToWordsRuPkg from "number-to-words-ru"
 import type { OfficialBill } from "~/types/bill"
+import { lineAmount, orderTotal } from "~/utils/orderPricing"
 
-const numberToWordsRu = numberToWordsRuPkg.convert
+export const orderAmountWords = (amount?: number) => amount == null ? '' : numberToWordsRuPkg.convert(amount, {
+	showNumberParts: { fractional: true },
+	convertNumberToWords: { fractional: false },
+	showCurrency: { integer: true, fractional: true },
+})
 
 export const useDealsStore = defineStore("deals", () => {
 	const deals = ref<Deal[]>([])
@@ -38,7 +43,7 @@ export const useDealsStore = defineStore("deals", () => {
 	const amountPriceInProductItem = () => {
 		deals.value?.forEach((deal) => {
 			deal.product.productList?.forEach((p: ProductItem) => {
-				p.amount = p.price * p.quantity
+				p.amount = lineAmount(p)
 			})
 		})
 	}
@@ -49,11 +54,7 @@ export const useDealsStore = defineStore("deals", () => {
 	const amountPriceInProductWithoutVat = () => {
 		deals.value?.forEach((deal) => {
 			if (deal.amountWithVatRate) {
-				deal.product.amountPrice = Number(
-					deal.product.productList?.reduce((acc: number, p: ProductItem) => {
-						return p.amount + (p.amount * (deal.seller.vatRate ?? 0)) / 100 + acc
-					}, 0)
-				)
+				deal.product.amountPrice = orderTotal(deal.product.productList ?? [], deal.seller.vatRate) ?? 0
 			}
 		})
 	}
@@ -64,11 +65,7 @@ export const useDealsStore = defineStore("deals", () => {
 	const amountPriceInProduct = () => {
 		deals.value?.forEach((deal) => {
 			if (!deal.amountWithVatRate) {
-				deal.product.amountPrice = Number(
-					deal.product.productList?.reduce((acc: number, p: ProductItem) => {
-						return p.amount + acc
-					}, 0)
-				)
+				deal.product.amountPrice = orderTotal(deal.product.productList ?? []) ?? 0
 			}
 		})
 	}
@@ -78,18 +75,8 @@ export const useDealsStore = defineStore("deals", () => {
 	 */
 	const amountWordProduct = () => {
 		deals.value?.forEach((deal) => {
-			deal.product.amountWord = numberToWordsRu(deal.product.amountPrice, {
-				showNumberParts: {
-					fractional: true
-				},
-				convertNumberToWords: {
-					fractional: false
-				},
-				showCurrency: {
-					integer: true,
-					fractional: true
-				}
-			})
+			deal.product.amountWord = deal.product.productList?.some(item => item.amount != null)
+				? orderAmountWords(deal.product.amountPrice) : ''
 		})
 	}
 

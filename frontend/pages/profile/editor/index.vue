@@ -35,7 +35,7 @@
 		</nav>
 
 		<div class="flex gap-3">
-			<div>
+			<div :class="{ 'min-w-0 w-full': activeTab === '3' }">
 				<template v-if="activeTab === '0'">
 					<div id="order">
 						<A4Page>
@@ -79,11 +79,21 @@
 					</A4Page>
 				</template>
 
-				<template v-if="activeTab === '3'">
-					<A4Page>
-						<AccompanyingDocuments />
-					</A4Page>
-				</template>
+				<section v-if="activeTab === '3'" id="closingDocuments" class="space-y-4">
+					<nav class="flex flex-wrap gap-2 print:hidden" aria-label="Закрывающие документы">
+						<UButton v-for="doc in closingDocs" :key="doc.type"
+							:to="closingLocation(dealId, isBuyerRole ? 'buyer' : 'seller', doc.type)"
+							:variant="selectedClosing?.type === doc.type ? 'solid' : 'subtle'"
+							:label="closingTitles[doc.type]" />
+					</nav>
+					<p v-if="!selectedClosing" class="text-muted">Закрывающий документ ещё не создан.</p>
+					<UpdEditor v-else-if="selectedClosing.type === 'UPD'"
+						:key="`${dealId}:${selectedClosing.number}`" :deal-id="dealId" />
+					<div v-else class="rounded-lg border border-default p-6">
+						<h2 class="font-medium">{{ selectedClosing.name }}</h2>
+						<p v-if="!isBuyerRole" class="mt-2 text-muted">Бланк этого документа пока недоступен.</p>
+					</div>
+				</section>
 
 				<template v-if="activeTab === '4'">
 					<A4Page>
@@ -161,7 +171,8 @@ import CarriageOrder from '~/components/templates/CarriageOrder/CarriageOrder.vu
 import ExpeditionContract from '~/components/templates/ExpeditionContract/ExpeditionContract.vue'
 import StrictExpeditionBlank from '~/components/templates/StrictExpedition/StrictExpeditionBlank.vue'
 import Order from '~/components/templates/Order.vue'
-import AccompanyingDocuments from '~/components/templates/AccompanyingDocuments.vue'
+import UpdEditor from '~/components/upd/UpdEditor.vue'
+import { closingEntries, closingLocation, closingTitles } from '~/utils/closingDocuments'
 import EditorMenu from '~/components/EditorMenu/index.vue'
 import CreateBillFromSalesDialogs from '~/components/EditorMenu/CreateBillFromSalesDialogs.vue'
 import { Editor } from '~/constants/keys'
@@ -277,6 +288,11 @@ watch([isDisabled, activeTab], ([disabled, tab]) => {
 })
 
 const currentDeal = computed(() => findDeal(dealId.value))
+const closingDocs = computed(() => closingEntries(currentDeal.value?.closingDocuments))
+const selectedClosing = computed(() => route.query.closingType
+	? closingDocs.value.find(doc => doc.type === route.query.closingType)
+	: closingDocs.value[0])
+provideOrderPrices(currentDeal)
 const hasBill = computed(() =>
 	Boolean(currentDeal.value?.billDate || currentDeal.value?.bill?.number),
 )
@@ -285,7 +301,7 @@ const isBuyerRole = computed(() => route.query.role === 'buyer')
 /** Пустая вкладка «Счет» без меню — только кнопка создания. Вкладка «Договор» (§2) — с меню. */
 const showEditorMenu = computed(() => {
 	if (activeTab.value === '1' && !hasBill.value) return false
-	if (['4', '6', '7'].includes(activeTab.value)) return false
+	if (['3', '4', '6', '7'].includes(activeTab.value)) return false
 	return true
 })
 
@@ -316,7 +332,7 @@ const items = computed(() => [
 		disabledReason: '',
 	},
 	{
-		label: 'Сопроводительные документы',
+		label: 'Закрывающие документы',
 		value: '3' as EditorTabId,
 		disabled: false,
 		disabledReason: '',

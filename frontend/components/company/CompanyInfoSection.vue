@@ -38,19 +38,17 @@ const {
   createCity
 } = useLocationsDbApi()
 
+// Справочники уточняют подписи, но не перезаписывают введённые вручную значения.
+function displayLocation(selected: LocationItem | undefined, items: LocationItem[]) {
+  return selected && (items.find(item => item.value === selected.value) ?? selected)
+}
+
 // Добавляем состояние для поискового запроса города
 const citySearchQuery = ref('')
 const citySearchTimeout = ref<NodeJS.Timeout | null>(null)
 
 // Watch для страны (опционально загружаем данные из БД)
-watch(() => props.formState.country, async (newCountry) => {
-  // Сбрасываем федеральный округ при смене страны (кроме России)
-  if (newCountry?.value !== 'RU') {
-    emit('update:formState', {
-      ...props.formState,
-      federalDistrict: undefined
-    })
-  }
+watch(() => props.formState.country?.value, async (newCountry) => {
   
   citySearchQuery.value = '' // Сбрасываем поисковый запрос
 
@@ -60,19 +58,19 @@ watch(() => props.formState.country, async (newCountry) => {
 
   try {
     // Загружаем федеральные округи только для России
-    if (newCountry.value === 'RU' || newCountry.value === 'Россия') {
+    if (newCountry === 'RU' || newCountry === 'Россия') {
       await loadFederalDistricts('RU')
     } else {
       // Для других стран сразу загружаем регионы
-      await loadRegions(newCountry.value)
+      await loadRegions(newCountry)
     }
   } catch (error) {
     console.error('Error handling country change:', error)
   }
-})
+}, { immediate: true })
 
 // Watch для федерального округа (загружаем регионы для России)
-watch(() => props.formState.federalDistrict, async (newFederalDistrict) => {
+watch(() => props.formState.federalDistrict?.value, async (newFederalDistrict) => {
   // Не сбрасываем city - пользователь может вводить произвольные данные
   citySearchQuery.value = '' // Сбрасываем поисковый запрос
 
@@ -82,14 +80,14 @@ watch(() => props.formState.federalDistrict, async (newFederalDistrict) => {
 
   try {
     // Загружаем регионы для выбранного федерального округа
-    await loadRegions(props.formState.country.value, newFederalDistrict.value)
+    await loadRegions(props.formState.country.value, newFederalDistrict)
   } catch (error) {
     console.error('Error handling federal district change:', error)
   }
-})
+}, { immediate: true })
 
 // Watch для региона (опционально загружаем города из БД)
-watch(() => props.formState.region, async (newRegion) => {
+watch(() => props.formState.region?.value, async (newRegion) => {
   // Не сбрасываем city, чтобы пользователь мог вводить произвольные данные
   citySearchQuery.value = '' // Сбрасываем поисковый запрос
   
@@ -101,13 +99,13 @@ watch(() => props.formState.region, async (newRegion) => {
     // Загружаем города для выбранного региона (необязательно)
     await loadCities(
       props.formState.country.value,
-      newRegion.value,
+      newRegion,
       props.formState.federalDistrict?.value
     )
   } catch (error) {
     console.error('Error loading cities for region:', error)
   }
-})
+}, { immediate: true })
 
 // Watch для поискового запроса города
 watch(citySearchQuery, async (newQuery: string) => {
@@ -302,6 +300,8 @@ const handleCityBlur = async () => {
 const updateField = (field: keyof CompanyDataFormState, value: any) => {
   emit('update:formState', {
     ...props.formState,
+    ...(field === 'country' && value?.value !== 'RU' && value?.value !== 'Россия'
+      ? { federalDistrict: undefined } : {}),
     [field]: value
   })
 }
@@ -357,7 +357,7 @@ const updateField = (field: keyof CompanyDataFormState, value: any) => {
 
       <UFormField label="Страна" required>
         <UCombobox
-            :model-value="formState.country"
+            :model-value="displayLocation(formState.country, countryOptions)"
             class="w-48"
             :items="countryOptions || []"
             :loading="countriesLoading"
@@ -376,7 +376,7 @@ const updateField = (field: keyof CompanyDataFormState, value: any) => {
 
       <UFormField label="Федеральный округ" required>
         <UCombobox
-            :model-value="formState.federalDistrict"
+            :model-value="displayLocation(formState.federalDistrict, federalDistrictOptions)"
             :items="federalDistrictOptions || []"
             :loading="federalDistrictsLoading"
             class="w-48"
@@ -396,7 +396,7 @@ const updateField = (field: keyof CompanyDataFormState, value: any) => {
 
       <UFormField label="Регион" required>
         <UCombobox
-            :model-value="formState.region"
+            :model-value="displayLocation(formState.region, regionOptions)"
             :items="regionOptions || []"
             :loading="regionsLoading"
             class="w-48"
@@ -424,7 +424,7 @@ const updateField = (field: keyof CompanyDataFormState, value: any) => {
 
       <UFormField label="Город" required>
         <UCombobox
-            :model-value="formState.city"
+            :model-value="displayLocation(formState.city, cityOptions)"
             :items="cityOptions || []"
             :loading="citiesLoading"
             class="w-48"

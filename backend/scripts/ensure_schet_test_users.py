@@ -481,7 +481,10 @@ async def ensure_catalog_products(session, company_id: int) -> list[Product]:
     products: list[Product] = []
     for spec in CHECKOUT_CATALOG:
         product = (
-            await session.execute(select(Product).where(Product.slug == spec["slug"]))
+            await session.execute(select(Product).where(
+                Product.company_id == company_id,
+                (Product.slug == spec["slug"]) | (Product.article == spec["article"]),
+            ).order_by((Product.slug == spec["slug"]).desc(), Product.id).limit(1))
         ).scalar_one_or_none()
 
         payload = {

@@ -41,6 +41,7 @@ const load = async () => {
 onMounted(load)
 
 const addAddress = async () => {
+	if (loading.value) return
 	const text = draftAddress.value.trim()
 	if (!text) {
 		toast.add({ title: 'Введите адрес', color: 'warning' })
@@ -49,7 +50,7 @@ const addAddress = async () => {
 	loading.value = true
 	try {
 		await createFillAddress({ kind: props.kind, address: text })
-		draftAddress.value = ''
+		if (draftAddress.value.trim() === text) draftAddress.value = ''
 		await load()
 		toast.add({ title: 'Адрес добавлен', color: 'success' })
 	} catch (e: any) {
@@ -85,7 +86,7 @@ const startEdit = (row: CompanyFillAddress) => {
 }
 
 const saveEdit = async () => {
-	if (editingId.value == null) return
+	if (loading.value || editingId.value == null) return
 	const text = editText.value.trim()
 	if (!text) {
 		toast.add({ title: 'Введите адрес', color: 'warning' })
@@ -93,9 +94,9 @@ const saveEdit = async () => {
 	}
 	loading.value = true
 	try {
-		await updateFillAddress(editingId.value, { address: text })
+		const updated = await updateFillAddress(editingId.value, { address: text })
+		addresses.value = addresses.value.map(row => row.id === updated.id ? updated : row)
 		editingId.value = null
-		await load()
 		toast.add({ title: 'Адрес обновлён', color: 'success' })
 	} catch (e: any) {
 		toast.add({
@@ -145,7 +146,7 @@ const remove = async (id: number) => {
 			>
 				<div class="flex-1 min-w-0">
 					<template v-if="editingId === row.id">
-						<UInput v-model="editText" class="w-full" @keyup.enter="saveEdit" />
+						<UInput v-model="editText" :disabled="loading" class="w-full" @keyup.enter="saveEdit" />
 					</template>
 					<template v-else>
 						<p class="text-sm text-gray-900 break-words">{{ row.address }}</p>
@@ -163,6 +164,7 @@ const remove = async (id: number) => {
 							size="sm"
 							color="neutral"
 							variant="ghost"
+							:disabled="loading"
 							@click="editingId = null"
 						>
 							Отмена
@@ -184,6 +186,7 @@ const remove = async (id: number) => {
 							color="neutral"
 							variant="ghost"
 							icon="i-heroicons-pencil-square"
+							:disabled="loading || editingId !== null"
 							@click="startEdit(row)"
 						/>
 						<UButton

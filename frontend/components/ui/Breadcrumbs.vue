@@ -22,6 +22,7 @@ function getLabel(path: string): string {
     'profile': 'Профиль',
     'announcements': 'Объявления',
     'products': 'Продукция',
+    'price-lists': 'Прайс-лист',
     'partners': 'Контрагенты',
     'counterparties': 'Контрагенты',
     'carriers': 'Перевозчики',

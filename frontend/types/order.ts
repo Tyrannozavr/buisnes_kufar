@@ -1,11 +1,4 @@
-export interface ProductsInOrder {
-  name: string;
-  article: string;
-  quantity: number;
-  units: string;
-  price: number;
-  amount: number;
-}
+export type ProductsInOrder = import('./dealState').ProductItem
 
 interface CompanyOrder {
 	companyId?: number

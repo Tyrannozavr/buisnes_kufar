@@ -21,14 +21,6 @@ const updateField = (field: keyof CompanyDataFormState, value: string | number) 
   <div>
     <h4 class="text-lg font-medium mb-4 text-gray-700 border-b pb-2">Реквизиты компании</h4>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <UFormField label="Полное название организации" required>
-        <UInput
-            :model-value="formState.fullName"
-            class="min-w-4/5"
-            @update:model-value="value => updateField('fullName', value)"
-        />
-      </UFormField>
-
       <UFormField label="ИНН" required>
         <UInput
             :model-value="formState.inn"

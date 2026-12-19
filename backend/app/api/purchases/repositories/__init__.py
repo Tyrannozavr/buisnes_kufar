@@ -9,6 +9,8 @@ import json
 
 from app.api.purchases.models import Order, OrderItem, OrderHistory, OrderDocument, UnitOfMeasurement, OrderStatus, OrderType
 from app.api.purchases.schemas import DealCreate, DealUpdate
+from app.api.purchases.closing import CLOSING_TYPES, ClosingConflict, lock_closing_order, next_number
+from app.api.purchases.pricing import PriceIndex, seller_products, set_masses
 from app.api.purchases.utils.total_amount_word import format_total_amount_word
 from app.api.purchases.deal_bill_defaults import (
 	DEFAULT_BILL_DELIVERY_TERMS_DAYS,
@@ -35,7 +37,7 @@ class DealRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def create_order(self, order_data: DealCreate, buyer_company_id: int) -> Order:
+    async def create_order(self, order_data: DealCreate, buyer_company_id: int, *, checkout: bool = False) -> Order:
         """Создание нового заказа"""
         logger.debug("Начинаем создание заказа для покупателя %s", buyer_company_id)
         
@@ -94,11 +96,8 @@ class DealRepository:
             logger.debug("Добавляем %s позиций заказа", len(order_data.items))
             total_amount = 0
 
-            from app.api.products.repositories.company_products_repository import CompanyProductsRepository
-            products_repo = CompanyProductsRepository(self.session)
-            products_by_article = await products_repo.get_by_articles(
-                [item.article for item in order_data.items if item.article]
-            )
+            products_by_article = await seller_products(self.session, order.seller_company_id, order_data.items)
+            created_items = []
 
             for i, item_data in enumerate(order_data.items, 1):
                 position = item_data.position if item_data.position else i
@@ -107,7 +106,7 @@ class DealRepository:
                 product_id = None
                 if item_data.article:
                     product = products_by_article.get(item_data.article)
-                    if not product:
+                    if not product or product.is_hidden:
                         raise ValueError(f"Product with article '{item_data.article}' not found")
 
                     product_id = product.id
@@ -118,14 +117,12 @@ class DealRepository:
                     product_article = product.article
                     logo_url = (product.images[0] if (product.images and len(product.images) > 0) else None)
                     unit_of_measurement = product.unit_of_measurement or "шт"
-                    price = product.price if product.price is not None else 0.0
+                    price = None
                     quantity = item_data.quantity
                 else:
                     # Ручной ввод - используем данные из запроса
                     if not item_data.product_name:
                         raise ValueError("product_name is required when article is not specified")
-                    if not item_data.price:
-                        raise ValueError("price is required when article is not specified")
                     if not item_data.unit_of_measurement:
                         raise ValueError("unit_of_measurement is required when article is not specified")
 
@@ -135,11 +132,13 @@ class DealRepository:
                     product_article = item_data.product_article
                     logo_url = item_data.logo_url
                     unit_of_measurement = item_data.unit_of_measurement
-                    price = item_data.price
+                    product = products_by_article.get(product_article)
+                    product_id = product.id if product else None
+                    price = None if checkout else item_data.price
                     quantity = item_data.quantity
 
-                amount = quantity * price
-                total_amount += amount
+                amount = quantity * price if price is not None else None
+                total_amount += amount or 0
 
                 logger.debug("Обрабатываем позицию %s: %s (qty=%s, price=%s)", position, product_name, quantity, price)
 
@@ -160,7 +159,9 @@ class DealRepository:
                 )
                 logger.debug("Добавляем позицию в сессию")
                 self.session.add(order_item)
+                created_items.append(order_item)
 
+            set_masses(order, created_items, products_by_article)
             total_amount = float(total_amount)
 
             vat_rate = order.seller_vat_rate if order.seller_vat_rate is not None else ((seller_company.vat_rate or 0) if seller_company else 0)
@@ -435,11 +436,21 @@ class DealRepository:
 
     async def delete_last_order_version(self, order_id: int, company_id: int) -> Optional[int]:
         """Удаление только последней версии заказа. Возвращает удаленную version."""
+        await lock_closing_order(self.session, order_id)
         order = await self.get_order_by_id(order_id, company_id)
         if not order:
             return None
+        await self.session.refresh(order, ["closing_documents", "proposed_by_company_id",
+                                           "buyer_accepted_at", "seller_accepted_at"], with_for_update=True)
         if not await self._ensure_counterparty_can_review(order, company_id):
             return None
+        # Отказ от правок заказа не должен откатить независимый редактор документов.
+        previous = await self.session.scalar(
+            select(Order).where(Order.id == order_id, Order.version < order.version)
+            .order_by(Order.version.desc()).limit(1).with_for_update()
+        )
+        if previous is not None:
+            previous.closing_documents = order.closing_documents
         deleted_version = order.version
         await self.session.delete(order)
         await self.session.commit()
@@ -591,9 +602,11 @@ class DealRepository:
 
     async def create_new_order_version(self, order_id: int, company_id: int) -> Optional[Order]:
         """Создание новой версии заказа по latest snapshot."""
+        await lock_closing_order(self.session, order_id)
         latest_order = await self.get_order_by_id(order_id, company_id)
         if not latest_order:
             return None
+        await self.session.refresh(latest_order, ["closing_documents"], with_for_update=True)
 
         new_version = latest_order.version + 1
         new_order = Order(
@@ -631,6 +644,9 @@ class DealRepository:
             closing_documents=latest_order.closing_documents,
             others_documents=latest_order.others_documents,
             comments=latest_order.comments,
+            price_list_snapshot=latest_order.price_list_snapshot,
+            net_mass=latest_order.net_mass,
+            gross_mass=latest_order.gross_mass,
             total_amount=latest_order.total_amount,
             total_amount_word=format_total_amount_word(latest_order.total_amount),
             total_amount_excl_vat=getattr(latest_order, "total_amount_excl_vat", 0.0),
@@ -796,8 +812,7 @@ class DealRepository:
         elif apply_date_fields and order_data.supply_contract_date is not None:
             order.supply_contracts_date = order_data.supply_contract_date
 
-        if order_data.closing_documents is not None:
-            order.closing_documents = order_data.closing_documents
+        # Closing documents are owned by dedicated endpoints, never by a stale deal snapshot.
         if order_data.others_documents is not None:
             order.others_documents = order_data.others_documents
 
@@ -835,11 +850,9 @@ class DealRepository:
 
         # Обновляем позиции если нужно
         if order_data.items is not None:
-            from app.api.products.repositories.company_products_repository import CompanyProductsRepository
-            products_repo = CompanyProductsRepository(self.session)
-            products_by_article = await products_repo.get_by_articles(
-                [item.article for item in order_data.items if item.article]
-            )
+            products_by_article = await seller_products(self.session, order.seller_company_id, order_data.items)
+            prices = PriceIndex(order.price_list_snapshot)
+            previous = {i.product_article: i for i in order.order_items if i.product_article}
 
             # Заменяем позиции: очищаем связь (delete-orphan удалит строки в БД), затем добавляем только новые
             order.order_items.clear()
@@ -862,13 +875,13 @@ class DealRepository:
                     product_article = product.article
                     logo_url = (product.images[0] if (product.images and len(product.images) > 0) else None)
                     unit_of_measurement = product.unit_of_measurement or "шт"
-                    price = product.price if product.price is not None else 0.0
+                    price = item_data.price
+                    if price is None and product_article in previous:
+                        price = previous[product_article].price
                 else:
                     # Ручной ввод - используем данные из запроса (price может быть 0 при обновлении)
                     if not item_data.product_name:
                         raise ValueError("product_name is required when article is not specified")
-                    if item_data.price is None:
-                        raise ValueError("price is required when article is not specified")
                     if not item_data.unit_of_measurement:
                         raise ValueError("unit_of_measurement is required when article is not specified")
 
@@ -878,10 +891,17 @@ class DealRepository:
                     product_article = item_data.product_article or None
                     logo_url = item_data.logo_url or None
                     unit_of_measurement = item_data.unit_of_measurement or "шт"
-                    price = float(item_data.price)
+                    product = products_by_article.get(product_article)
+                    product_id = product.id if product else None
+                    if product_article in previous and previous[product_article].product_id:
+                        product_id = previous[product_article].product_id
+                    price = item_data.price
 
-                amount = item_data.quantity * price
-                total_amount += amount
+                row = prices.match(product_id, product_article, product_name)
+                if row:
+                    price = row["price"]
+                amount = item_data.quantity * price if price is not None else None
+                total_amount += amount or 0
 
                 order_item = OrderItem(
                     order_row_id=order.row_id,
@@ -900,11 +920,12 @@ class DealRepository:
                 )
                 order.order_items.append(order_item)
 
+            set_masses(order, order.order_items, products_by_article)
             total_amount = float(total_amount)
 
             seller_company = await self.get_company_by_id(order.seller_company_id)
             vat_rate = order.seller_vat_rate if order.seller_vat_rate is not None else ((seller_company.vat_rate or 0) if seller_company else 0)
-            if order_data.amount_vat_rate is None:
+            if order.price_list_snapshot or order_data.amount_vat_rate is None:
                 order.amount_vat_rate = self._calculate_amount_vat_rate(total_amount, vat_rate, order.amount_with_vat_rate)
             elif not order.amount_with_vat_rate:
                 order.amount_vat_rate = 0
@@ -1377,15 +1398,30 @@ class DealRepository:
         doc_type: str = "UPD",
         number: Optional[str] = None,
         date: Optional[datetime] = None,
+        *,
+        replace: bool = False,
+        expected_number: Optional[str] = None,
     ) -> Optional[dict]:
-        order = await self.get_order_by_id(order_id, company_id)
+        await lock_closing_order(self.session, order_id)
+        order = await self.session.scalar(
+            select(Order).where(Order.id == order_id, Order.seller_company_id == company_id)
+            .order_by(Order.version.desc()).limit(1).with_for_update()
+            .execution_options(populate_existing=True)
+        )
         if not order:
             return None
         doc_date = date or _utc_now()
         existing = list(order.closing_documents or [])
-        seq = len(existing) + 1
-        doc_number = (number or "").strip() or f"{order.seller_order_number}-{seq:02d}"
-        type_label = "УПД" if doc_type.upper() == "UPD" else doc_type
+        def matches(doc):
+            return isinstance(doc, dict) and str(doc.get("type")).upper() == doc_type
+
+        current = next((doc for doc in reversed(existing) if matches(doc)), None)
+        if current and not replace:
+            raise ClosingConflict("already_exists", current)
+        if replace and (not current or not expected_number or current.get("number") != expected_number):
+            raise ClosingConflict("stale_document", current)
+        doc_number = await next_number(self.session, company_id, doc_type, number)
+        type_label = CLOSING_TYPES[doc_type]
         name = f"{type_label} № {doc_number} от {doc_date.strftime('%d.%m.%Y')} г."
         entry = {
             "type": doc_type.upper(),
@@ -1393,8 +1429,7 @@ class DealRepository:
             "date": doc_date.isoformat(),
             "name": name,
         }
-        existing.append(entry)
-        order.closing_documents = existing
+        order.closing_documents = [doc for doc in existing if not matches(doc)] + [entry]
         order.updated_at = _utc_now()
         self._add_order_history(
             order.row_id, company_id, "closing_document_added",

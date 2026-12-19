@@ -459,7 +459,7 @@ async def list_requests(
 			ShipmentRequest.status.in_(["passive", "active"]),
 			ShipmentRequest.expires_at >= now,
 		)
-		.order_by(ShipmentRequest.is_highlighted.desc(), ShipmentRequest.updated_at.desc())
+		.order_by(ShipmentRequest.is_highlighted.desc(), ShipmentRequest.updated_at.desc(), ShipmentRequest.id.desc())
 		.offset((page - 1) * per_page)
 		.limit(per_page)
 	)
@@ -553,7 +553,7 @@ async def list_shipments(
 		.join(ClientCompany, ClientCompany.id == Shipment.client_company_id)
 		.join(CarrierCompany, CarrierCompany.id == Shipment.carrier_company_id)
 		.where(*filters)
-		.order_by(Shipment.created_at.desc())
+		.order_by(Shipment.created_at.desc(), Shipment.id.desc())
 		.offset((page - 1) * per_page)
 		.limit(per_page)
 	)).all()
@@ -667,7 +667,7 @@ async def list_vehicle_favorite_ids(db: async_db_dep, current_user: current_user
 	ids = (await db.execute(
 		select(VehicleFavorite.vehicle_id)
 		.where(VehicleFavorite.client_company_id == company_id)
-		.order_by(VehicleFavorite.created_at.desc())
+		.order_by(VehicleFavorite.created_at.desc(), VehicleFavorite.id.desc())
 	)).scalars().all()
 	return {"ids": list(ids)}
 
@@ -686,7 +686,7 @@ async def list_vehicle_favorites(
 		.join(VehicleFavorite, VehicleFavorite.vehicle_id == CompanyVehicle.id)
 		.join(Company, Company.id == CompanyVehicle.company_id)
 		.where(VehicleFavorite.client_company_id == company_id)
-		.order_by(VehicleFavorite.created_at.desc())
+		.order_by(VehicleFavorite.created_at.desc(), VehicleFavorite.id.desc())
 		.offset((page - 1) * per_page)
 		.limit(per_page)
 	)).all()
@@ -724,7 +724,7 @@ async def list_request_favorite_ids(db: async_db_dep, current_user: current_user
 	ids = (await db.execute(
 		select(RequestFavorite.request_id)
 		.where(RequestFavorite.carrier_company_id == company_id)
-		.order_by(RequestFavorite.created_at.desc())
+		.order_by(RequestFavorite.created_at.desc(), RequestFavorite.id.desc())
 	)).scalars().all()
 	return {"ids": list(ids)}
 
@@ -742,7 +742,7 @@ async def list_request_favorites(
 		select(ShipmentRequest)
 		.join(RequestFavorite, RequestFavorite.request_id == ShipmentRequest.id)
 		.where(RequestFavorite.carrier_company_id == company_id)
-		.order_by(RequestFavorite.created_at.desc())
+		.order_by(RequestFavorite.created_at.desc(), RequestFavorite.id.desc())
 		.offset((page - 1) * per_page)
 		.limit(per_page)
 	)).scalars().all()

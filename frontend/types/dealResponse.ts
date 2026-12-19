@@ -29,6 +29,7 @@ export interface DealPurchaseResponse {
 }
 
 export interface ProductItemResponse {
+	product_id?: number | null
 	product_name: string
 	product_slug: string
 	product_description?: string
@@ -36,11 +37,11 @@ export interface ProductItemResponse {
 	logo_url?: string
 	quantity: number
 	unit_of_measurement?: string
-	price: number
+	price: number | null
 	position: number
 	id: number
 	order_id: number
-	amount: number
+	amount: number | null
 	created_at: string
 	updated_at: string
 }
@@ -72,7 +73,7 @@ export interface OrderItemUpdate {
   product_name?: string;
   quantity: number;
   unit_of_measurement?: string;
-  price?: number;
+  price?: number | null;
   article?: string;
 }
 

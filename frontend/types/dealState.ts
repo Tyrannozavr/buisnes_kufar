@@ -32,13 +32,14 @@ export interface Official {
 }
 
 export interface ProductItem {
+  product_id?: number | null;
   name: string;
   article: string;
   slug?: string;
   quantity: number;
   units: string;
-  price: number;
-  amount: number;
+  price: number | null;
+  amount: number | null;
 }
 
 export interface Product {

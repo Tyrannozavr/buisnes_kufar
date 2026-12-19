@@ -72,7 +72,7 @@ const handleClearCart = () => {
                       {{ item.product.description }}
                     </p>
                     <div class="mt-2 text-lg font-medium text-gray-900">
-                      {{ item.product.price.toLocaleString('ru-RU') }} ₽
+                      {{ catalogPrice(item.product.price) }}*
                     </div>
                   </div>
                 </div>
@@ -104,13 +104,14 @@ const handleClearCart = () => {
           <div class="space-y-4">
             <div class="flex justify-between text-sm">
               <span class="text-gray-500">Товары ({{ cartStore.totalItems }})</span>
-              <span class="text-gray-900">{{ cartStore.totalPrice.toLocaleString('ru-RU') }} ₽</span>
+              <span class="text-gray-900">{{ cartStore.totalPrice.toLocaleString('ru-RU') }} ₽*</span>
             </div>
             <div class="border-t border-gray-200 pt-4">
               <div class="flex justify-between text-lg font-medium">
                 <span>Итого к оплате</span>
-                <span>{{ cartStore.totalPrice.toLocaleString('ru-RU') }} ₽</span>
+                <span>{{ cartStore.totalPrice.toLocaleString('ru-RU') }} ₽*</span>
               </div>
+              <p class="mt-2 text-xs leading-5 text-gray-500">{{ priceDisclaimer }}</p>
             </div>
           </div>
 

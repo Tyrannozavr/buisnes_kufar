@@ -1,6 +1,7 @@
 from typing import Optional, List, Tuple
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.purchases.closing import public_documents
 from app.api.purchases.repositories import DealRepository
 from app.api.purchases.schemas import (
 	DealCreate,
@@ -53,7 +54,6 @@ _SELLER_DOCUMENT_FIELDS = frozenset({
 	"contract",
 	"bill",
 	"supply_contract",
-	"closing_documents",
 	"others_documents",
 	"transport_contract",
 	"contract_date",
@@ -90,8 +90,10 @@ class DealService:
 	def _filter_deal_update(deal_data: DealUpdate, company_id: int, order: Order) -> DealUpdate:
 		"""Реквизиты компаний не меняются через заказ; документы — только у продавца."""
 		raw = deal_data.model_dump(exclude_none=True)
+		# Older clients send their entire, potentially stale list with every update.
+		raw.pop("closing_documents", None)
 		if not raw:
-			return deal_data
+			return DealUpdate()
 
 		is_buyer = company_id == order.buyer_company_id
 		if is_buyer:
@@ -367,10 +369,13 @@ class DealService:
 			return None
 		return await self.repository.assign_transport_contract(deal_id, company_id, date, number)
 
-	async def append_closing_document(self, deal_id: int, company_id: int, doc_type="UPD", number=None, date=None):
+	async def append_closing_document(self, deal_id: int, company_id: int, doc_type="UPD", number=None, date=None,
+	                                  *, replace=False, expected_number=None):
 		if not await self._ensure_seller_on_deal(deal_id, company_id):
 			return None
-		return await self.repository.append_closing_document(deal_id, company_id, doc_type, number, date)
+		return await self.repository.append_closing_document(
+			deal_id, company_id, doc_type, number, date, replace=replace, expected_number=expected_number,
+		)
 
 	async def assign_contract(self, deal_id: int, company_id: int, date=None):
 		"""Генерация и присвоение номера и даты договора."""
@@ -406,11 +411,9 @@ class DealService:
 			logger.debug("Обрабатываем %s позиций заказа", len(order.order_items))
 			items = []
 			for item in order.order_items:
-				# Рассчитываем сумму если она не задана
-				amount = item.amount if hasattr(item, 'amount') and item.amount else item.quantity * item.price
-				
 				items.append(OrderItemResponse(
 					id=item.id,
+					product_id=item.product_id,
 					order_id=order.id,
 					product_name=item.product_name,
 					product_slug=item.product_slug,
@@ -420,7 +423,7 @@ class DealService:
 					quantity=item.quantity,
 					unit_of_measurement=item.unit_of_measurement,
 					price=item.price,
-					amount=amount,
+					amount=item.amount,
 					position=item.position,
 					created_at=item.created_at,
 					updated_at=item.updated_at
@@ -481,7 +484,7 @@ class DealService:
 			seller_company_info = _make_company_info(seller_company, seller_owner_name or "", getattr(order, "seller_vat_rate", None)) if seller_company else CompanyInDealResponse(id=0, company_name="", name="", slug="", phone="", email="", legal_address="", production_address="")
 			
 			logger.debug("Создаем DealResponse")
-			closing_docs = order.closing_documents if order.closing_documents is not None else []
+			closing_docs = public_documents(order.closing_documents)
 			others_docs = order.others_documents if order.others_documents is not None else []
 
 			role: Optional[DealRole] = None
@@ -590,7 +593,7 @@ class DealService:
 		raw_art = item.get("article")
 		if raw_art is not None and str(raw_art).strip() != "":
 			p = products_by_article.get(str(raw_art).strip())
-			if p:
+			if p and p.company_id == seller_company_id:
 				return p
 		slug = item.get("slug")
 		if slug and str(slug).strip() and seller_company_id:
@@ -726,7 +729,7 @@ class DealService:
 							"product_article": product_article,
 							"logo_url": item.get("logoUrl"),
 							"unit_of_measurement": item.get("units"),
-							"price": item.get("price"),
+							"price": 0,  # DealCreate требует число для ручной позиции; checkout его не сохраняет.
 						})
 
 					deal_items.append(deal_item)
@@ -740,7 +743,7 @@ class DealService:
 					comments=checkout_data.get("comments"),
 				)
 
-				order = await self.repository.create_order(deal_data, buyer_company_id)
+				order = await self.repository.create_order(deal_data, buyer_company_id, checkout=True)
 				if buyer_user_id:
 					product_names = [
 						str(item.get("productName") or "").strip()

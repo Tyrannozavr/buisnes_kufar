@@ -79,7 +79,7 @@ class EmployeeRepository:
         result = await self.session.execute(
             select(Employee)
             .where(Employee.company_id == company_id)
-            .order_by(Employee.created_at.desc())
+            .order_by(Employee.created_at.desc(), Employee.id.desc())
             .offset(offset)
             .limit(per_page)
         )

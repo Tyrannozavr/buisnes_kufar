@@ -137,6 +137,7 @@ const startEditFromView = () => {
 }
 
 const submit = async () => {
+	if (loading.value) return
 	if (!draft.value.name.trim()) {
 		toast.add({ title: 'Укажите название ТС', color: 'warning' })
 		return
@@ -371,9 +372,10 @@ const remove = (id: number) => {
 			</template>
 		</UModal>
 
-		<UModal v-model:open="formOpen" :title="formTitle" @update:open="(open) => { if (!open) resetForm() }">
+		<UModal :open="formOpen" :title="formTitle" :dismissible="!loading" :close="!loading"
+			@update:open="(open) => { if (!open && !loading) closeForm() }">
 			<template #body>
-				<form class="space-y-4 p-1 sm:p-2 max-h-[70vh] overflow-y-auto" @submit.prevent="submit">
+				<form class="space-y-4 p-1 sm:p-2 max-h-[70vh] overflow-y-auto" :inert="loading" @submit.prevent="submit">
 					<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
 						<UFormField>
 							<template #label>

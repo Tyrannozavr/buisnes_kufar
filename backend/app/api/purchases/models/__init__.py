@@ -39,6 +39,14 @@ if TYPE_CHECKING:
     from app.api.products.models.product import Product
 
 
+class CompanyPriceList(Base):
+    __tablename__ = "company_price_lists"
+
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(255))
+    items: Mapped[list[dict]] = mapped_column(JSON)
+
+
 class Order(Base):
 	"""Заказ - основная сущность для документооборота"""
 	__tablename__ = "orders"
@@ -114,6 +122,9 @@ class Order(Base):
 	transport_contract: Mapped[Optional[dict]] = mapped_column(JSON)  # Договор перевозки (MVP §8.5)
 	
 	# Дополнительная информация
+	price_list_snapshot: Mapped[Optional[dict]] = mapped_column(JSON(none_as_null=True))
+	net_mass: Mapped[Optional[float]] = mapped_column(Float)
+	gross_mass: Mapped[Optional[float]] = mapped_column(Float)
 	comments: Mapped[Optional[str]] = mapped_column(Text)
 	total_amount: Mapped[float] = mapped_column(Float, default=0.0)  # Общая сумма заказа
 	total_amount_word: Mapped[str] = mapped_column(Text, nullable=False, default="")  # Сумма прописью (RUB), синхронно с total_amount
@@ -165,8 +176,8 @@ class OrderItem(Base):
     # Количественные характеристики
     quantity: Mapped[float] = mapped_column(Float, nullable=False)  # Количество
     unit_of_measurement: Mapped[str] = mapped_column(String(50), nullable=False)  # Единица измерения
-    price: Mapped[float] = mapped_column(Float, nullable=False)  # Цена за единицу
-    amount: Mapped[float] = mapped_column(Float, nullable=False)  # Сумма (quantity * price)
+    price: Mapped[Optional[float]] = mapped_column(Float)
+    amount: Mapped[Optional[float]] = mapped_column(Float)
     
     # Позиция в заказе
     position: Mapped[int] = mapped_column(Integer, nullable=False)  # Позиция в списке

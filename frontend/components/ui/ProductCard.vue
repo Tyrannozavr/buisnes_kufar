@@ -20,7 +20,7 @@
     <div class="space-y-2">
       <h3 class="text-lg font-semibold">{{ product.name }}</h3>
       <div v-if="!product.is_hidden" class="text-xl font-bold text-primary">
-        {{ formatPrice(product.price) }} ₽
+        {{ catalogPrice(product.price) }}
       </div>
       <div class="text-sm text-gray-500">
         {{ getCompanyName(product.company_id) }}
@@ -59,9 +59,6 @@ defineEmits<{
   'add-to-cart': [product: Product]
 }>()
 
-const formatPrice = (price: number) => {
-  return new Intl.NumberFormat('ru-RU').format(price)
-}
 
 const getCompanyName = (companyId: number) => {
   // TODO: Implement proper company lookup

@@ -105,6 +105,7 @@ class Company(Base):
     # Relationships
     users: Mapped[List["User"]] = relationship("User", back_populates="company")
     officials: Mapped[List["CompanyOfficial"]] = relationship("CompanyOfficial", back_populates="company",
+                                                              order_by="CompanyOfficial.id",
                                                               cascade="all, delete-orphan")
     products: Mapped[List["Product"]] = relationship("Product", back_populates="company", cascade="all, delete-orphan")
     announcements: Mapped[List["Announcement"]] = relationship("Announcement", back_populates="company",

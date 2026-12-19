@@ -10,17 +10,17 @@ function buildPresenceUrl(): string | null {
 	if (!accessToken.value) return null
 
 	const config = useRuntimeConfig()
-	const base = config.public.apiBaseUrl?.replace(/^http/, 'ws')
+	const base = (config.public.chatBaseUrl || config.public.apiBaseUrl)?.replace(/^http/, 'ws')
 	if (!base) return null
 
 	return `${base}/v1/chats/presence/ws?token=${accessToken.value}`
 }
 
-function scheduleReconnect() {
+function scheduleReconnect(url: string) {
 	if (reconnectTimeout) return
 	reconnectTimeout = setTimeout(() => {
 		reconnectTimeout = null
-		connectChatPresence()
+		openPresence(url)
 	}, 5000)
 }
 
@@ -29,7 +29,10 @@ export function connectChatPresence() {
 
 	const url = buildPresenceUrl()
 	if (!url) return
+	openPresence(url)
+}
 
+function openPresence(url: string) {
 	if (
 		presenceSocket?.readyState === WebSocket.OPEN
 		|| presenceSocket?.readyState === WebSocket.CONNECTING
@@ -57,16 +60,15 @@ export function connectChatPresence() {
 		}
 	}
 
-	presenceSocket.onclose = () => {
+	presenceSocket.onclose = (event) => {
 		if (pingInterval) {
 			clearInterval(pingInterval)
 			pingInterval = null
 		}
 		presenceSocket = null
 
-		const token = useCookie('access_token')
-		if (token.value) {
-			scheduleReconnect()
+		if (![1000, 1008, 4401, 4403].includes(event.code)) {
+			scheduleReconnect(url)
 		}
 	}
 

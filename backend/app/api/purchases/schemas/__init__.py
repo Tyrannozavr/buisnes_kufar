@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional, List, Dict, Any, Literal
 from pydantic import BaseModel, Field, field_validator, model_validator, AliasChoices, ConfigDict
 from enum import Enum
+from app.api.purchases.closing import CLOSING_TYPES
 
 
 class DealStatus(str, Enum):
@@ -42,12 +43,12 @@ class OrderItemCreate(BaseModel):
     """Схема для создания позиции заказа
     
     Два варианта использования:
-    1. С article: указывайте только article и quantity, остальные данные берутся из БД
+    1. С article: передайте article и quantity; цена не берётся из карточки.
     2. Без article: указывайте все поля вручную (product_name, price, unit_of_measurement обязательны)
     """
     article: Optional[str] = Field(
         None, 
-        description="Артикул продукта из каталога. Если указан, остальные данные (название, цена, единица измерения) берутся из БД автоматически"
+        description="Артикул продукта из каталога продавца"
     )
     quantity: float = Field(..., gt=0, description="Количество")
     
@@ -66,7 +67,7 @@ class OrderItemCreate(BaseModel):
     )
     price: Optional[float] = Field(
         None, 
-        gt=0, 
+        ge=0,
         description="Цена за единицу. Обязательно, если article не указан"
     )
     position: Optional[int] = Field(
@@ -81,7 +82,7 @@ class OrderItemCreate(BaseModel):
         if not self.article:
             if not self.product_name:
                 raise ValueError("product_name is required when article is not specified")
-            if not self.price:
+            if self.price is None:
                 raise ValueError("price is required when article is not specified")
             if not self.unit_of_measurement:
                 raise ValueError("unit_of_measurement is required when article is not specified")
@@ -121,12 +122,10 @@ class OrderItemUpdate(BaseModel):
 
     @model_validator(mode='after')
     def validate_required_fields(self):
-        """Если article не указан, обязательны product_name, price (может быть 0), unit_of_measurement."""
+        """Редактор может сохранить позицию без цены до выбора прайса."""
         if not self.article:
             if not self.product_name:
                 raise ValueError("product_name is required when article is not specified")
-            if self.price is None:
-                raise ValueError("price is required when article is not specified")
             if not self.unit_of_measurement:
                 raise ValueError("unit_of_measurement is required when article is not specified")
         return self
@@ -135,13 +134,14 @@ class OrderItemUpdate(BaseModel):
 class OrderItemResponse(OrderItemBase):
     """Схема для ответа с позицией заказа (price/quantity могут быть 0)."""
     id: int
+    product_id: Optional[int] = None
     order_id: int
-    amount: float = Field(..., description="Сумма (quantity * price)")
+    amount: Optional[float] = Field(..., description="Сумма или null до назначения цены")
     created_at: datetime
     updated_at: datetime
     # В ответе допускаем 0 (в отличие от создания)
     quantity: float = Field(..., ge=0)
-    price: float = Field(..., ge=0)
+    price: Optional[float] = Field(..., ge=0)
 
     class Config:
         from_attributes = True
@@ -600,7 +600,7 @@ class DealResponse(BaseModel):
     contract_date: Optional[datetime] = None
     bill_date: Optional[datetime] = None
     supply_contract_date: Optional[datetime] = None
-    closing_documents: List[Any] = Field(default_factory=list, description="Закрывающие документы (пока пустой список)")
+    closing_documents: List[Any] = Field(default_factory=list, description="Реквизиты закрывающих документов")
     others_documents: List[Any] = Field(default_factory=list, description="Прочие документы (пока пустой список)")
     transport_contract: Optional[dict] = Field(None, description="Договор перевозки (MVP §8.5)")
     created_at: datetime
@@ -787,10 +787,20 @@ class TransportDocumentNextNumberResponse(BaseModel):
 
 
 class ClosingDocumentAssignRequest(BaseModel):
-    """Создание записи закрывающего документа (MVP §8.6)."""
-    doc_type: str = Field(default="UPD", description="Тип документа (UPD и т.п.)")
-    number: Optional[str] = Field(None, max_length=32)
+    """Замена требует подтверждения номера текущего документа."""
+    doc_type: str = Field(default="UPD", json_schema_extra={"enum": list(CLOSING_TYPES)})
+    number: Optional[str] = Field(None, pattern=r"^[0-9]{1,6}$")
     date: Optional[datetime] = Field(None)
+    replace: bool = Field(False, strict=True)
+    expected_number: Optional[str] = Field(None, min_length=1, max_length=32)
+
+    @field_validator("doc_type")
+    @classmethod
+    def validate_type(cls, value: str) -> str:
+        kind = value.strip().upper()
+        if kind not in CLOSING_TYPES:
+            raise ValueError("Неизвестный тип закрывающего документа")
+        return kind
 
     class Config:
         from_attributes = True

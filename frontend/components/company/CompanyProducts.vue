@@ -8,7 +8,6 @@ import {
   createProduct,
   createProductWithImages,
   updateProduct,
-  toggleProductHidden
 } from '~/api/me/products'
 import ProductForm from "~/components/company/ProductForm.vue"
 import ProductsView from "~/components/company/ProductsView.vue"
@@ -23,6 +22,7 @@ const props = defineProps<{
 // Emits
 const emit = defineEmits<{
   refresh: []
+  updated: [product: Product]
 }>()
 
 // State
@@ -138,14 +138,14 @@ const saveProduct = async ({ files = [], ...data }: ProductCreate & { files?: Fi
   const productId = selectedProduct.value?.id
   try {
     if (productId) {
-      await updateProduct(productId, data)
+      emit('updated', await updateProduct(productId, data))
     } else if (files.length) {
       await createProductWithImages(data, files)
     } else {
       await createProduct(data)
     }
     closeProductForm()
-    emit('refresh')
+    if (!productId) emit('refresh')
     toast.add({ title: productId ? 'Продукт обновлён' : 'Продукт добавлен', color: 'success' })
   } catch {
     toast.add({ title: 'Не удалось сохранить продукт', color: 'error' })
@@ -188,14 +188,6 @@ const saveProduct = async ({ files = [], ...data }: ProductCreate & { files?: Fi
         <template #empty-state>
           <UIcon name="i-heroicons-cube" class="mx-auto mb-2 h-12 w-12"/>
           <p>У вас пока нет добавленных продуктов</p>
-          <UButton
-            color="primary"
-            icon="i-heroicons-plus"
-            class="mt-4"
-            @click="() => openProductForm()"
-          >
-            Добавить продукт
-          </UButton>
         </template>
       </ProductsView>
 
@@ -222,6 +214,8 @@ const saveProduct = async ({ files = [], ...data }: ProductCreate & { files?: Fi
       <ProductForm
         v-model="showProductForm"
         :product="selectedProduct"
+        :saving="saving"
+        @images-updated="emit('updated', $event)"
         @save="saveProduct"
       />
 

@@ -60,27 +60,20 @@ const toggleSidebar = () => {
         <!-- Right: cart + auth -->
         <div class="flex shrink-0 items-center gap-1 sm:gap-2">
           <UChip
-              v-if="totalItems > 0"
+              :show="totalItems > 0"
               :text="totalItems"
               color="primary"
               size="xl"
           >
             <UButton
                 to="/cart"
+                aria-label="Корзина"
                 color="neutral"
                 variant="ghost"
                 size="xl"
                 icon="i-heroicons-shopping-cart"
             />
           </UChip>
-          <UButton
-              v-else
-              to="/cart"
-              color="neutral"
-              size="xl"
-              variant="ghost"
-              icon="i-heroicons-shopping-cart"
-          />
 
           <UButton
               v-if="!userStore.isAuthenticated"

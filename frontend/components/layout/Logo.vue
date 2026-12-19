@@ -39,12 +39,14 @@ defineProps({
 <style scoped>
 .logo-container {
   display: inline-block;
+  aspect-ratio: 1.6;
 }
 
 .logo-wrapper {
+  height: 100%;
   background-color: #2d3748; /* Dark background */
   border-radius: 0.5rem; /* Rounded corners */
-  padding: 0.5rem;
+  padding: 0.25rem;
   display: flex;
   align-items: center;
   justify-content: center;

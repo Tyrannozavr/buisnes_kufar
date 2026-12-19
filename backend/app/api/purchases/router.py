@@ -1810,7 +1810,7 @@ async def list_deal_fill_addresses(
     "/deals/{deal_id}/closing-document",
     response_model=ClosingDocumentResponse,
     tags=["closing"],
-    summary="Добавить закрывающий документ (MVP §8.6)",
+    summary="Создать или заменить закрывающий документ",
 )
 async def create_closing_document(
     deal_id: int,
@@ -1818,6 +1818,8 @@ async def create_closing_document(
     current_user: Annotated[User, Depends(get_current_user)] = ...,
     deal_service: deal_service_dep_annotated = ...,
 ):
+    from app.api.purchases.closing import ClosingConflict
+
     company = await deal_service.get_company_by_user_id(current_user.id)
     if not company:
         raise HTTPException(status_code=404, detail="Company not found for this user")
@@ -1829,7 +1831,11 @@ async def create_closing_document(
             doc_type=payload.doc_type,
             number=payload.number,
             date=payload.date,
+            replace=payload.replace,
+            expected_number=payload.expected_number,
         )
+    except ClosingConflict as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from exc
     except OnlySellerCanModifyDealError:
         raise HTTPException(status_code=403, detail="Only seller can modify deal documents")
     if not entry:

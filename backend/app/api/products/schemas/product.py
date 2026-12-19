@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional, List
 
-from pydantic import BaseModel, Field, computed_field, ConfigDict, field_validator
+from pydantic import BaseModel, Field, computed_field, ConfigDict, field_validator, model_validator
 
 from app.api.products.models.product import ProductType
 from app.core.config import settings
@@ -25,11 +25,26 @@ class AccountingCode(BaseModel):
     @field_validator("accounting_code")
     @classmethod
     def normalize_code(cls, value: str | None) -> str | None:
-        return value.strip() or None if value else None
+        return (value or "").strip() or None
+
+
+class MissingProductWeight(ValueError):
+    def __init__(self):
+        super().__init__("Для товара укажите вес нетто и брутто")
+
+
+def require_weights(kind: ProductType, net: float | None, gross: float | None) -> None:
+    if kind == ProductType.GOOD and (net is None or gross is None):
+        raise MissingProductWeight()
 
 
 class ProductCreate(ProductBase, AccountingCode):
-    characteristics: List[dict] = []
+    characteristics: List[dict] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_weights(self):
+        require_weights(self.type, self.net_weight, self.gross_weight)
+        return self
 
 
 class ProductCreateWithFiles(ProductCreate):

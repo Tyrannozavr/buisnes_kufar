@@ -1,5 +1,16 @@
-// https://nuxt.com/docs/api/configuration/nuxt-config
+const devBackend = process.env.NUXT_DEV_API_PROXY_TARGET || `http://127.0.0.1:${process.env.DEV_BACKEND_PORT || 8012}`
+
 export default defineNuxtConfig({
+  $development: {
+    runtimeConfig: {
+      apiBaseUrl: `${devBackend}/api`,
+      public: {
+        apiBaseUrl: '/api',
+        // В режиме без nginx Nuxt не передаёт Upgrade от браузера в FastAPI.
+        chatBaseUrl: /^https?:\/\/(localhost|127\.0\.0\.1):\d+$/.test(devBackend) ? `${devBackend}/api` : '',
+      },
+    },
+  },
   devtools: { enabled: true },
 
   modules: [
@@ -27,6 +38,7 @@ export default defineNuxtConfig({
     
     // Keys within public are also exposed to the client
     public: {
+      chatBaseUrl: '',
       apiBaseUrl: process.env.VITE_PUBLIC_API_URL
     }
   },
@@ -44,6 +56,8 @@ export default defineNuxtConfig({
         cors: true
       },
       '/profile/documents': { ssr: false },
+      '/cart': { ssr: false },
+      '/checkout': { ssr: false },
     }
   },
   // Add explicit colorMode configuration
@@ -114,14 +128,14 @@ export default defineNuxtConfig({
         '^/api/(?!_nuxt_icon)': {
           // Dev proxy: в docker — NUXT_DEV_API_PROXY_TARGET=http://backend:8000
           // На хосте — http://localhost:8012 (порт бэкенда из DEV_BACKEND_PORT)
-          target: process.env.NUXT_DEV_API_PROXY_TARGET || `http://localhost:${process.env.DEV_BACKEND_PORT || 8012}`,
+          target: devBackend,
           changeOrigin: true,
           secure: false,
           rewrite: (path) => path
         },
         // Вложения чата / логотипы: без nginx same-origin /uploads → 404 на Nuxt
         '^/uploads': {
-          target: process.env.NUXT_DEV_API_PROXY_TARGET || `http://localhost:${process.env.DEV_BACKEND_PORT || 8012}`,
+          target: devBackend,
           changeOrigin: true,
           secure: false,
         },

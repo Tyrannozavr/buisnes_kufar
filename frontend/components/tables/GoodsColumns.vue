@@ -87,6 +87,7 @@
 	</UModal>
 
 	<CreateBillFromSalesDialogs />
+	<CreateClosingDocumentDialog v-if="type === 'sales'" ref="closingDialog" @created="openClosing" />
 
 	<UModal v-model:open="isSupplyDocTypeModalOpen" title="Выберите тип документа">
 		<template #body>
@@ -120,6 +121,8 @@ import { Editor } from "~/constants/keys";
 import { useBillFillState } from "~/composables/useBillFillState";
 import { useCreateBillFromSales } from "~/composables/useCreateBillFromSales";
 import CreateBillFromSalesDialogs from "~/components/EditorMenu/CreateBillFromSalesDialogs.vue";
+import CreateClosingDocumentDialog from "~/components/EditorMenu/CreateClosingDocumentDialog.vue";
+import { closingEntries, closingLocation, type ClosingType } from "~/utils/closingDocuments";
 import CreateTransportDocumentDialogs from "~/components/EditorMenu/CreateTransportDocumentDialogs.vue";
 import { useCreateTransportDocumentFromSales } from "~/composables/useCreateTransportDocumentFromSales";
 import {
@@ -697,12 +700,7 @@ const columnsPurchasesGoodsDeals: TableColumn<any>[] = [
     header: 'Закрыв. документы',
     cell: ({ row }) => {
       const dealId = getDealIdByDealNumber(row.getValue('dealNumber'), 'buyer')
-      const label = row.getValue('closingDocuments') as string | null
-      return renderTz15Cell(
-        label,
-        () => openEditor(dealId, 'buyer', '#accompanyingDocuments'),
-        () => {},
-      )
+      return renderClosingCell(dealId)
     }
   },
 ]
@@ -1058,25 +1056,23 @@ const handleTransportDocumentCreateClick = (dealNumber: string) => {
 	openTransportDocumentTypeSelect(dealNumber)
 }
 
-const handleClosingDocumentCreateClick = async (dealNumber: string) => {
-	const dealId = getDealIdByDealNumber(dealNumber, type === 'sales' ? 'seller' : 'buyer')
-	if (!dealId) return
-	if (type === 'purchases') {
-		openEditor(dealId, 'buyer', '#accompanyingDocuments')
-		return
-	}
-	try {
-		const created = await purchasesApi.createClosingDocument(dealId)
-		const deal = findDeal(dealId)
-		if (deal && created?.name) {
-			const list = [...(deal.closingDocuments as object[] ?? []), created]
-			deal.closingDocuments = list
-		}
-		openEditor(dealId, 'seller', '#accompanyingDocuments')
-		toast.add({ title: 'Закрывающий документ создан', color: 'success' })
-	} catch {
-		toast.add({ title: 'Не удалось создать закрывающий документ', color: 'error' })
-	}
+const closingDialog = ref<InstanceType<typeof CreateClosingDocumentDialog>>()
+const openClosing = (id: number, kind: ClosingType) => {
+	activeTab.value = '3'
+	void router.push(closingLocation(id, type === 'sales' ? 'seller' : 'buyer', kind))
+}
+
+const renderClosingCell = (id?: number) => {
+	if (!id) return '—'
+	return renderTz15DocCell({
+		UButton,
+		showCreate: type === 'sales',
+		onCreate: () => closingDialog.value?.open(id),
+		extraLines: closingEntries(findDeal(id)?.closingDocuments).map(doc => ({
+			label: doc.name,
+			onClick: () => openClosing(id, doc.type),
+		})),
+	})
 }
 
 const renderTz15Cell = (
@@ -1281,16 +1277,11 @@ const columnsSalesGoodsDeals: TableColumn<any>[] = [
   },
   {
     accessorKey: 'closingDocuments',
-    header: 'Закрыв. документы',
+    header: 'Закрывающие документы',
     cell: ({ row }) => {
       const dealNumber = String(row.getValue('dealNumber'))
       const dealId = getDealIdByDealNumber(dealNumber, 'seller')
-      const label = row.getValue('closingDocuments') as string | null
-      return renderTz15Cell(
-        label,
-        () => openEditor(dealId, 'seller', '#accompanyingDocuments'),
-        () => { void handleClosingDocumentCreateClick(dealNumber) },
-      )
+      return renderClosingCell(dealId)
     }
   },
 ]

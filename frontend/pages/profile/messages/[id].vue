@@ -60,7 +60,8 @@ const messagesContainer = ref<HTMLElement | null>(null)
 // WebSocket setup
 const config = useRuntimeConfig()
 const accessToken = useCookie('access_token')
-const wsUrl = `${config.public.apiBaseUrl?.replace('http', 'ws')}/v1/chats/${chatId}/ws?token=${accessToken.value}`
+const wsBase = (config.public.chatBaseUrl || config.public.apiBaseUrl)?.replace(/^http/, 'ws')
+const wsUrl = `${wsBase}/v1/chats/${chatId}/ws?token=${accessToken.value}`
 
 // Функция для прокрутки к последнему сообщению
 const scrollToBottom = () => {

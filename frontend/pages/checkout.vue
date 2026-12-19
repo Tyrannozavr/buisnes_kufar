@@ -20,7 +20,7 @@
 		<div
 			v-for="group in orderGroups"
 			:key="group.key"
-			class="mb-15 bg-neutral-50 shadow-sm rounded-lg p-8 px-16 m-5 mt-0"
+			class="mb-8 bg-neutral-50 shadow-sm rounded-lg p-4 sm:p-8 lg:px-16"
 		>
 			<h2 class="text-xl font-semibold mb-4">
 				{{ groupHeading(group) }}
@@ -30,10 +30,12 @@
 			<p class="mt-3">{{ itemsCountLabel(group) }} — {{ group.items.length }}</p>
 			<p>
 				На сумму —
-				<span class="font-bold">{{ productsAmount(group.items).toLocaleString('ru-RU') }} ₽</span>
+				<span class="font-bold">{{ productsAmount(group.items).toLocaleString('ru-RU') }} ₽*</span>
 			</p>
 
-			<div class="flex space-x-3 mt-3 mb-5">
+			<div class="mt-2 inline-flex max-w-full flex-col gap-3">
+				<p class="w-0 min-w-full text-xs leading-5 text-gray-500">{{ priceDisclaimer }}</p>
+				<div class="flex flex-wrap gap-3">
 				<UButton
 					v-if="userStore.isAuthenticated"
 					color="primary"
@@ -50,10 +52,11 @@
 					color="neutral"
 					variant="soft"
 					:disabled="Boolean(submittingGroupKey)"
-					@click.prevent="removeItemsFromCart(group.items)"
+					to="/cart"
 				>
 					{{ returnToCartLabel(group) }}
 				</UButton>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -73,7 +76,6 @@ import { useCreateOrderFromCheckoutQuery } from '~/queries/purchases'
 
 const userStore = useUserStore()
 const cartStore = useCartStore()
-const products = cartStore.items
 const orderGroups: Ref<CheckoutOrderGroup[]> = ref([])
 const submittingGroupKey = ref<string | null>(null)
 const toast = useToast()
@@ -122,7 +124,7 @@ const handleOrderSubmit = async (group: CheckoutOrderGroup): Promise<void> => {
 	}
 }
 
-const buildOrderGroups = (cartItems: typeof products): void => {
+const buildOrderGroups = (cartItems: typeof cartStore.items): void => {
 	const groups = new Map<string, CheckoutOrderGroup>()
 	const companyNames = new Map<number, string>()
 
@@ -175,7 +177,7 @@ const buildOrderGroups = (cartItems: typeof products): void => {
 }
 
 watch(
-	() => products,
+	() => cartStore.items,
 	(newValue) => {
 		buildOrderGroups(newValue)
 	},
@@ -191,11 +193,11 @@ const columns: TableColumn<ProductInCheckout>[] = reactive([
 	{ accessorKey: 'article', header: 'Артикул' },
 	{ accessorKey: 'quantity', header: 'Количество' },
 	{ accessorKey: 'units', header: 'Ед. изм.' },
-	{ accessorKey: 'price', header: 'Цена, ₽' },
+	{ accessorKey: 'price', header: 'Цена', cell: ({ row }) => catalogPrice(row.original.price) },
 	{
 		accessorKey: 'amount',
-		header: () => h('div', { class: 'text-right' }, 'Общая стоимость, ₽'),
-		cell: ({ row }) => h('div', { class: 'text-right' }, row.getValue('amount')),
+		header: () => h('div', { class: 'text-right' }, 'Общая стоимость, ₽*'),
+		cell: ({ row }) => h('div', { class: 'text-right' }, row.original.amount.toLocaleString('ru-RU', { maximumFractionDigits: 2 })),
 	},
 ])
 

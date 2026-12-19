@@ -30,7 +30,7 @@ const truncateName = (name: string, maxLength: number) => {
           </h3>
           <p class="product-type">{{ product.type }}</p>
           <p class="product-price">
-            {{ product.price.toLocaleString('ru-RU') }} ₽
+            {{ catalogPrice(product.price) }}
           </p>
         </div>
       </div>

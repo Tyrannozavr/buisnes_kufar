@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.authentication.models.user import User
 from app.api.company.models.company import Company
 from app.api.products.models.product import Product, ProductType
-from app.api.products.schemas.product import ProductCreate, ProductUpdate
+from app.api.products.schemas.product import ProductCreate, ProductUpdate, require_weights
 
 
 class MyProductsRepository:
@@ -177,8 +177,15 @@ class MyProductsRepository:
         if not update_data:
             return existing_product
 
-        # Если изменяется название, генерируем новый slug
-        if 'name' in update_data:
+        # Переключение видимости старых карточек не требует заполнения веса.
+        if update_data.keys() - {"is_hidden"}:
+            require_weights(
+                update_data.get("type") or existing_product.type,
+                update_data.get("net_weight", existing_product.net_weight),
+                update_data.get("gross_weight", existing_product.gross_weight),
+            )
+
+        if 'name' in update_data and update_data['name'] != existing_product.name:
             update_data['slug'] = await self.create_product_slug(update_data['name'], company.id)
 
         await self.session.execute(
@@ -191,32 +198,7 @@ class MyProductsRepository:
         return await self.get_by_id(product_id, user_id)
 
     async def partial_update(self, product_id: int, product_data: ProductUpdate, user_id: int) -> Optional[Product]:
-        """Частично обновить продукт, только если он принадлежит компании пользователя"""
-        company = await self.get_company_by_user_id(user_id)
-        if not company:
-            return None
-
-        # Проверяем, что продукт принадлежит компании
-        existing_product = await self.get_by_id(product_id, user_id)
-        if not existing_product:
-            return None
-
-        # Подготавливаем данные для обновления
-        update_data = product_data.model_dump(exclude_unset=True)
-
-        # Если изменяется название, генерируем новый slug
-        if 'name' in update_data:
-            update_data['slug'] = await self.create_product_slug(update_data['name'], company.id)
-
-        # Обновляем продукт
-        await self.session.execute(
-            update(Product)
-            .where(Product.id == product_id)
-            .values(**update_data)
-        )
-
-        await self.session.commit()
-        return await self.get_by_id(product_id, user_id)
+        return await self.update(product_id, product_data, user_id)
 
     async def delete(self, product_id: int, user_id: int) -> bool:
         """Удалить продукт (мягкое удаление), только если он принадлежит компании пользователя"""

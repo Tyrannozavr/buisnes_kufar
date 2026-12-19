@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { OrderData, ProductsInOrder } from '~/types/order';
 import { useDeals } from '~/composables/useDeals';
-import type { Deal, ProductItem } from '~/types/dealState';
+import type { Deal } from '~/types/dealState';
+import { orderAmountWords } from '~/stores/deals'
+import { lineAmount, orderTotal } from '~/utils/orderPricing'
 import { Editor, TemplateElement } from '~/constants/keys';
 import { normalizeDate, normalizePrice } from '~/utils/normalize';
 import { useRoute } from 'vue-router';
@@ -19,10 +21,8 @@ import OrderProductPicker from '~/components/EditorMenu/OrderProductPicker.vue'
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
-const { deals } = useDeals()
-
-
-const { findDeal, lastDeal, deleteDeal, editProductList, editProductComments } = useDeals()
+const { deals, findDeal, deleteDeal, editProductList, editProductComments } = useDeals()
+const { applied, priceFor } = useOrderPrices()
 const { completeSave, saveState } = useSaveDeals()
 const { unitOptions, getOkeiCode } = useUnitsOfMeasurement()
 const isDisabled = useTypedState(Editor.IS_DISABLED)
@@ -75,11 +75,21 @@ const orderData: Ref<OrderData> = ref({
   dealId: 0,
 	orderDate: '',
 	comments: '',
-	amount: 0,
-	amountWord: '',
 	seller,
 	buyer,
 	products,
+})
+
+const total = computed(() => orderTotal(orderData.value.products,
+	deal.value?.amountWithVatRate ? deal.value.seller.vatRate : 0))
+const totalWords = computed(() => orderAmountWords(total.value))
+
+watch(applied, selection => {
+	if (!selection || orderData.value.dealId !== Number(route.query.dealId)) return
+	for (const product of orderData.value.products) {
+		product.price = priceFor.value(product)
+		product.amount = lineAmount(product)
+	}
 })
 
 //заполнение query параметров по данным в форме
@@ -107,14 +117,7 @@ const fillOrderData = () => {
 	if (deal.value) {
 
 		const productList = deal.value.product.productList ?? []
-    products = productList.map((product: ProductItem): ProductsInOrder => ({
-      name: product.name,
-      article: product.article,
-      quantity: product.quantity ?? 0,
-      units: product.units ?? '',
-      price: product.price ?? 0,
-      amount: product.amount ?? 0,
-		}))
+		products = productList.map(product => ({ ...product }))
 		const sellerData = deal.value.seller ?? {}
     seller = {
       companyId: sellerData.companyId,
@@ -139,8 +142,6 @@ const fillOrderData = () => {
       dealId: deal.value.dealId,
       orderDate: deal.value.date,
       comments: deal.value.product.comments,
-      amount: deal.value.product.amountPrice,
-      amountWord: deal.value.product.amountWord,
       seller,
       buyer,
       products: [...products],
@@ -178,16 +179,10 @@ watch(() => saveState.value,
 		
 		try {
 			const dealId = orderData.value.dealId
-			await editProductList(dealId, orderData.value.products)
+			await editProductList(dealId, orderData.value.products.map(item => ({
+				...item, price: Number.isFinite(item.price) ? item.price : null, amount: lineAmount(item),
+			})))
 			await editProductComments(dealId, orderData.value.comments ?? "")
-
-			if (route.query.role === 'buyer') {
-				orderData.value.amount = lastDeal?.value?.purchases?.product.amountPrice
-				orderData.value.amountWord = lastDeal?.value?.purchases?.product.amountWord
-			} else if (route.query.role === 'seller') {
-				orderData.value.amount = lastDeal?.value?.sales?.product.amountPrice
-				orderData.value.amountWord = lastDeal?.value?.sales?.product.amountWord
-			}
 		} finally {
 			completeSave()
 		}
@@ -208,15 +203,17 @@ const openProductPicker = () => {
 
 const addProductFromCatalog = (product: import('~/types/product').ProductResponse) => {
 	const quantity = 1
-	const price = product.price ?? 0
 	const row: ProductsInOrder = {
+		product_id: product.id,
 		name: product.name ?? '',
 		article: product.article ?? '',
 		quantity,
 		units: product.unit_of_measurement?.trim() || 'шт',
-		price,
-		amount: quantity * price,
+		price: null,
+		amount: null,
 	}
+	row.price = priceFor.value(row)
+	row.amount = lineAmount(row)
 	orderData.value.products.push(row)
 }
 
@@ -235,8 +232,6 @@ const clearForm = () => {
 		dealId: 0,
 		orderDate: '',
 		comments: '',
-		amount: 0,
-		amountWord: '',
 		seller,
 		buyer,
 		products,
@@ -398,14 +393,14 @@ onMounted(() => {
           </td>
           <td class="border" :class="cellClass(product, 'price')">
             <input
-              :disabled="isDisabled"
+              :disabled="isDisabled || product.price == null || priceFor(product) != null"
               class="w-full min-w-0 px-1 text-center text-sm"
-              placeholder="Цена"
+              aria-label="Цена"
               v-model.number="product.price"
             />
           </td>
           <td class="border" :class="cellClass(product, 'amount')">
-            <span>{{ product.amount }}</span>
+            <span>{{ lineAmount(product)?.toFixed(2) }}</span>
           </td>
           <td>
             <span v-show="!isDisabled" class="w-[10px] cursor-pointer" @click="removeProduct(product)">
@@ -453,11 +448,10 @@ onMounted(() => {
 		<p
 			:class="{ 'order-change-modified-inline': orderChangeDiff?.total_amount_changed }"
 		>
-			<span>Всего наименований:{{ orderData.products.length }}, на сумму:
-				<span v-if="orderData.amount">{{ normalizePrice(orderData.amount) }} </span>
-				p.</span>
+			<span>Всего наименований: {{ orderData.products.length }}</span>
+			<span v-if="total != null">, на сумму: {{ normalizePrice(total) }} р.</span>
 		</p>
-		<p><span class="underline underline-offset-4">{{ orderData.amountWord }}</span></p>
+		<p><span class="underline underline-offset-4">{{ totalWords }}</span></p>
 		<br />
 
 		<table>

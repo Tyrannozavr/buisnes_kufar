@@ -14,6 +14,7 @@ from app.api.products.schemas.filters import ProductFiltersResponse, ServiceFilt
 from app.api.products.schemas.product import (
     CatalogProductListResponse,
     CatalogProductResponse,
+    MissingProductWeight,
     ProductCreate,
     ProductUpdate,
     ProductResponse,
@@ -94,6 +95,8 @@ async def create_my_product_with_images(
         return product
     except json.JSONDecodeError:
         raise HTTPException(status_code=400, detail="Invalid characteristics JSON")
+    except MissingProductWeight as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -182,19 +185,6 @@ async def get_my_products_by_type(
 
 
 @owner_router.put("/{product_id}", response_model=ProductResponse)
-async def update_my_product(
-        product_id: int,
-        product_data: ProductUpdate,
-        current_user: Annotated[User, Depends(get_current_user)],
-        product_service: product_service_dep
-):
-    """Обновить продукт, только если он принадлежит компании пользователя"""
-    product = await product_service.update_my_product(product_id, product_data, current_user.id)
-    if not product:
-        raise HTTPException(status_code=404, detail="Product not found")
-    return product
-
-
 @owner_router.patch("/{product_id}", response_model=ProductResponse)
 async def update_my_product(
         product_id: int,
@@ -203,7 +193,10 @@ async def update_my_product(
         product_service: product_service_dep
 ):
     """Обновить продукт, только если он принадлежит компании пользователя"""
-    product = await product_service.partial_update_my_product(product_id, product_data, current_user.id)
+    try:
+        product = await product_service.update_my_product(product_id, product_data, current_user.id)
+    except MissingProductWeight as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
     return product

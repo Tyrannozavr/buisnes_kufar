@@ -10,7 +10,7 @@ from app.api.authentication.dependencies import get_current_user
 from app.api.authentication.models.user import User
 from app.api.company.models.company import BusinessType, Company, TradeActivity
 from app.api.products.models.product import Product
-from app.api.products.schemas.product import ProductUpdate
+from app.api.products.schemas.product import ProductCreate, ProductUpdate
 from app.db.base import AsyncSessionLocal
 from app.main import app
 
@@ -40,6 +40,14 @@ def _company_payload(suffix: str, inn_seed: int) -> dict:
 		"website": "https://example.com",
 		"is_active": True,
 	}
+
+
+def test_goods_require_both_weights_but_services_do_not():
+	data = dict(name="Тест", article="T", price=50, unit_of_measurement="шт")
+	for weights in ({}, {"net_weight": 1}, {"gross_weight": 2}):
+		with pytest.raises(ValueError, match="нетто и брутто"):
+			ProductCreate(**data, **weights)
+	assert ProductCreate(**data, type="Услуга").gross_weight is None
 
 
 def test_accounting_code_optional_and_clearable():
@@ -106,6 +114,10 @@ async def test_create_and_update_product_weights():
 			assert body["net_weight"] == 1.5
 			assert body["gross_weight"] == 1.8
 
+			for method in (client.put, client.patch):
+				invalid = await method(f"/api/v1/me/products/{product_id}", json={"gross_weight": None})
+				assert invalid.status_code == 422
+
 			updated = await client.put(
 				f"/api/v1/me/products/{product_id}",
 				json={
@@ -115,13 +127,14 @@ async def test_create_and_update_product_weights():
 					"price": 100.0,
 					"unit_of_measurement": millimetre,
 					"net_weight": 2.0,
-					"gross_weight": None,
+					"gross_weight": 2.1,
 					"characteristics": [],
 				},
 			)
 			assert updated.status_code == 200, updated.text
 			assert updated.json()["net_weight"] == 2.0
-			assert updated.json()["gross_weight"] is None
+			assert updated.json()["gross_weight"] == 2.1
+			assert updated.json()["slug"] == body["slug"]
 			saved = await client.get(f"/api/v1/me/products/{product_id}")
 			assert saved.status_code == 200, saved.text
 			assert saved.json()["unit_of_measurement"] == "мм"
@@ -137,6 +150,7 @@ async def test_create_and_update_product_weights():
 				files={key: (None, value) for key, value in {
 					"name": f"Форма {suffix}", "article": suffix, "price": "10",
 					"unit_of_measurement": "шт", "accounting_code": "0007",
+					"net_weight": "1.2", "gross_weight": "1.5",
 				}.items()},
 			)
 			assert uploaded.status_code == 200, uploaded.text

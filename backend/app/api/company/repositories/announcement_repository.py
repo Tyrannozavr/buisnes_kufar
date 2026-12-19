@@ -32,8 +32,9 @@ class AnnouncementRepository:
         offset = (page - 1) * per_page
         query = select(Announcement).options(
             selectinload(Announcement.company)
-        ).where(Announcement.company_id == company_id).order_by(Announcement.created_at.desc()).offset(offset).limit(
-            per_page)
+        ).where(Announcement.company_id == company_id).order_by(
+            Announcement.created_at.desc(), Announcement.id.desc()
+        ).offset(offset).limit(per_page)
 
         result = await self.session.execute(query)
         announcements = result.scalars().all()
@@ -91,7 +92,7 @@ class AnnouncementRepository:
         ).where(
             Announcement.company_id == company_id,
             Announcement.published == True
-        ).order_by(Announcement.created_at.desc()).offset(offset).limit(per_page)
+        ).order_by(Announcement.created_at.desc(), Announcement.id.desc()).offset(offset).limit(per_page)
 
         result = await self.session.execute(query)
         announcements = result.scalars().all()

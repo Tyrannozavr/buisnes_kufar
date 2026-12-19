@@ -13,7 +13,7 @@
           Арт. {{ product.article }}
         </p>
         <p v-if="!isHidden && !isDeleted" class="product-price">
-          {{ product.price.toLocaleString('ru-RU') }} ₽
+          {{ catalogPrice(product.price) }}
           <span v-if="product.unit_of_measurement" class="text-sm font-normal text-slate-500">
             / {{ product.unit_of_measurement }}
           </span>

@@ -350,6 +350,7 @@ class UserRepository:
         result = await self.session.execute(
             select(User)
             .where(User.company_id == company_id)
+            .order_by(User.id.asc())
             .offset(offset)
             .limit(per_page)
         )

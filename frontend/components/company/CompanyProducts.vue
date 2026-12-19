@@ -178,8 +178,8 @@ const saveProduct = async ({ files = [], ...data }: ProductCreate & { files?: Fi
         <template #header-actions>
           <UButton
             color="primary"
-            icon="i-heroicons-plus"
             size="sm"
+            class="shrink-0 whitespace-nowrap"
             @click="() => openProductForm()"
           >
             Добавить продукт

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { Product } from '~/types/product'
 import ProductCard from "~/components/company/ProductCard.vue"
-import CustomTooltip from "~/components/ui/CustomTooltip.vue"
 import { computed } from 'vue'
 
 const props = defineProps<{
@@ -32,14 +31,22 @@ const getSectionDescription = computed(() => {
 <template>
   <UCard class="mb-6">
     <template #header>
-      <div class="flex justify-between items-center">
-        <div class="flex items-center gap-2">
-          <h3 class="text-xl font-semibold">{{ title }}</h3>
-          <CustomTooltip :text="getSectionDescription">
-            <UIcon name="i-heroicons-information-circle" :size="16" class="text-gray-400 hover:text-gray-600 cursor-help" />
-          </CustomTooltip>
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div class="relative w-fit max-w-full min-w-[min(100%,max-content)] pr-3.5">
+          <h3 class="text-xl font-semibold leading-tight">{{ title }}</h3>
+          <UTooltip :text="getSectionDescription" :delay-duration="150">
+            <button
+              type="button"
+              class="absolute -right-0.5 -top-1 inline-flex cursor-help items-center justify-center rounded-full p-0.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
+              :aria-label="`Подсказка: ${title}`"
+            >
+              <UIcon name="i-heroicons-question-mark-circle" class="size-3" />
+            </button>
+          </UTooltip>
         </div>
-        <slot name="header-actions" />
+        <div v-if="$slots['header-actions']" class="shrink-0">
+          <slot name="header-actions" />
+        </div>
       </div>
     </template>
 

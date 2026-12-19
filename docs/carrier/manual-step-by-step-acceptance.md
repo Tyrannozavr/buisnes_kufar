@@ -260,4 +260,4 @@ docker compose -f docker-compose.dev.yml exec backend poetry run python scripts/
 
 **Принято до §F (A–E):** ✅ 2026-08-12  
 **Принято целиком:** ✅ 2026-11-02 (пакет ТЗ_Перевозчик закрыт; оплачен полностью 02.12.2026)  
-**Далее:** [Договор на перевозку грузов](../contract-transport/README.md) — ✅ завершён 04.11.2026 · **80 000 ₽** · затем закрывающие / контрольная проработка (см. [payment-and-schedule.md](payment-and-schedule.md))
+**Далее:** [Договор на перевозку грузов](../contract-transport/README.md) — ✅ завершён 04.11.2026 · **80 000 ₽** · текущий этап [ТЗ_УПД](../upd/README.md) · **56 000 ₽** · до 21–28.12.2026 · затем контрольная проработка (см. [payment-and-schedule.md](payment-and-schedule.md))

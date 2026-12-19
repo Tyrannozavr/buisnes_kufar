@@ -65,3 +65,4 @@
 - [etap-01-karkas-dialog.md](etap-01-karkas-dialog.md) … [etap-05-strogie-blanki.md](etap-05-strogie-blanki.md) — стадии
 - [payment-and-schedule.md](payment-and-schedule.md) — цена / оплата
 - Предыдущие пакеты: [Счёт](../schet/README.md) · [ТЗ_15](../tz15/README.md) · [ТЗ_Перевозчик](../carrier/README.md)
+- Текущий пакет: [ТЗ_УПД](../upd/README.md) · **56 000 ₽** · до 21–28.12.2026

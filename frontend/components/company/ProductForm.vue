@@ -366,16 +366,7 @@ const handleClose = () => {
       </div>
     </template>
     <template #footer>
-      <div class="flex w-full justify-end gap-3">
-        <UButton
-          color="neutral"
-          variant="outline"
-          :disabled="busy"
-          @click="handleClose"
-        >
-          Отмена
-        </UButton>
-        
+      <div class="flex w-full items-center justify-between gap-3">
         <UButton
           color="primary"
           :form="formId"
@@ -384,6 +375,14 @@ const handleClose = () => {
           :disabled="busy"
         >
           {{ product ? 'Сохранить изменения' : 'Добавить продукт' }}
+        </UButton>
+        <UButton
+          color="neutral"
+          variant="outline"
+          :disabled="busy"
+          @click="handleClose"
+        >
+          Отмена
         </UButton>
       </div>
     </template>

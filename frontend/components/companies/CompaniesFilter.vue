@@ -13,10 +13,21 @@ const emit = defineEmits<{
 }>()
 
 const { $api } = useNuxtApp()
+const route = useRoute()
+
+const parseCityIds = (value: unknown) => {
+  if (typeof value !== 'string' || !value) return []
+  return value.split(',').map(id => parseInt(id, 10)).filter(id => !Number.isNaN(id))
+}
 
 // Search state
-const searchQuery = ref('')
-const selectedCities = ref<number[]>([])
+const searchQuery = ref(typeof route.query.search === 'string' ? route.query.search : '')
+const selectedCities = ref<number[]>(parseCityIds(route.query.cities))
+const appliedFilters = ref({
+  search: searchQuery.value,
+  cities: [...selectedCities.value]
+})
+const citiesSnapshot = ref<number[]>([])
 
 // Cities filter data
 const citiesData = ref<any>(null)
@@ -29,11 +40,51 @@ const expandedCountries = ref<number[]>([])
 const expandedFederalDistricts = ref<number[]>([])
 const expandedRegions = ref<number[]>([])
 
+const sameCityIds = (a: number[], b: number[]) => {
+  if (a.length !== b.length) return false
+  const left = [...a].sort((x, y) => x - y)
+  const right = [...b].sort((x, y) => x - y)
+  return left.every((id, index) => id === right[index])
+}
+
+const snapshotApplied = () => {
+  appliedFilters.value = {
+    search: searchQuery.value,
+    cities: [...selectedCities.value]
+  }
+}
+
+const citiesButtonLabel = computed(() => {
+  if (selectedCities.value.length === 0) return 'Все города'
+  if (selectedCities.value.length === 1) return '1 город'
+  return `Города: ${selectedCities.value.length}`
+})
+
+const isDirty = computed(() => {
+  const applied = appliedFilters.value
+  return (searchQuery.value || '') !== (applied.search || '') || !sameCityIds(selectedCities.value, applied.cities)
+})
+
+const hasAppliedFilters = computed(() => {
+  return Boolean(appliedFilters.value.search.trim() || appliedFilters.value.cities.length)
+})
+
+const filterChips = computed(() => {
+  const applied = appliedFilters.value
+  const chips: { key: string; label: string }[] = []
+  if (applied.search.trim()) chips.push({ key: 'search', label: applied.search.trim() })
+  if (applied.cities.length === 1) chips.push({ key: 'cities', label: '1 город' })
+  else if (applied.cities.length > 1) chips.push({ key: 'cities', label: `Города: ${applied.cities.length}` })
+  return chips
+})
+
 const openCitiesDialog = () => {
+  citiesSnapshot.value = [...selectedCities.value]
   showCitiesDialog.value = true
 }
 
 const closeCitiesDialog = () => {
+  selectedCities.value = [...citiesSnapshot.value]
   showCitiesDialog.value = false
 }
 
@@ -42,8 +93,8 @@ const clearCitiesSelection = () => {
 }
 
 const applyCitiesSelection = () => {
-  closeCitiesDialog()
-  handleSearch()
+  citiesSnapshot.value = [...selectedCities.value]
+  showCitiesDialog.value = false
 }
 
 // Toggle functions
@@ -237,70 +288,98 @@ const handleSearch = () => {
   
   if (searchQuery.value) params.search = searchQuery.value
   if (selectedCities.value.length > 0) params.cities = selectedCities.value
-  
+
+  snapshotApplied()
   emit('search', params)
+}
+
+const handleReset = () => {
+  searchQuery.value = ''
+  selectedCities.value = []
+  handleSearch()
+}
+
+const removeChip = (key: string) => {
+  if (key === 'search') searchQuery.value = ''
+  if (key === 'cities') selectedCities.value = []
+  handleSearch()
 }
 
 onMounted(async () => {
   await loadCitiesData()
-  
-  // Parse URL params
-  const route = useRoute()
-  const { cities } = route.query
-  
-  if (cities && typeof cities === 'string') {
-    const cityIds = cities.split(',').map(id => parseInt(id)).filter(id => !isNaN(id))
-    selectedCities.value = cityIds
-  }
-  
-  if (route.query.search) {
-    searchQuery.value = route.query.search as string
-  }
+  snapshotApplied()
 })
 
 </script>
 
 <template>
-  <UCard class="mb-6">
-    <div v-if="false" class="flex justify-center py-8">
-      <UIcon name="i-heroicons-arrow-path" class="w-6 h-6 animate-spin" />
-    </div>
-
-    <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-      <!-- Company Name -->
-      <UFormField label="Название компании">
-        <UInput
+  <div class="mb-6 rounded-lg bg-default ring ring-default p-3 sm:p-4">
+    <form class="flex flex-col gap-3" @submit.prevent="handleSearch">
+      <div class="flex flex-col gap-3 lg:flex-row lg:items-end">
+        <div class="filter-control min-w-0 flex-1">
+          <label class="mb-1 block text-xs text-muted">Название компании</label>
+          <UInput
             v-model="searchQuery"
-            placeholder="Введите название компании"
-        />
-      </UFormField>
+            icon="i-heroicons-magnifying-glass"
+            placeholder="Поиск по названию"
+            aria-label="Название компании"
+            class="w-full"
+            :ui="{ root: 'w-full' }"
+          />
+        </div>
 
-      <!-- Cities Filter -->
-      <UFormField label="Фильтр по городам">
-        <UButton 
-          color="neutral" 
-          variant="outline" 
-          class="w-full justify-between cursor-pointer"
-          @click="openCitiesDialog"
-        >
-          <span>{{ selectedCities.length > 0 ? `Выбрано городов: ${selectedCities.length}` : 'Города не выбраны' }}</span>
-          <UIcon name="i-heroicons-chevron-right" class="w-4 h-4" />
-        </UButton>
-      </UFormField>
-    </div>
+        <div class="filter-control w-full shrink-0 lg:w-56">
+          <label class="mb-1 block text-xs text-muted">Город</label>
+          <UButton
+            type="button"
+            color="neutral"
+            variant="outline"
+            class="w-full justify-between cursor-pointer"
+            :aria-label="`Город: ${citiesButtonLabel}`"
+            @click="openCitiesDialog"
+          >
+            <span class="truncate">{{ citiesButtonLabel }}</span>
+            <UIcon name="i-heroicons-chevron-down" class="w-4 h-4 shrink-0" />
+          </UButton>
+        </div>
 
-    <template #footer>
-      <div class="flex justify-end">
-        <UButton
+        <div class="flex w-full shrink-0 gap-2 lg:w-auto">
+          <UButton
+            type="submit"
             color="primary"
+            class="flex-1 cursor-pointer lg:min-w-24 lg:flex-none"
+          >
+            Найти
+          </UButton>
+          <UButton
+            v-if="hasAppliedFilters || isDirty"
+            type="button"
+            color="neutral"
+            variant="ghost"
             class="cursor-pointer"
-            @click="handleSearch"
-        >
-          Найти
-        </UButton>
+            @click="handleReset"
+          >
+            Сбросить
+          </UButton>
+        </div>
       </div>
-    </template>
-  </UCard>
+
+      <div v-if="filterChips.length" class="flex flex-wrap items-center gap-2">
+        <span class="text-xs text-muted">Сейчас:</span>
+        <button
+          v-for="chip in filterChips"
+          :key="chip.key"
+          type="button"
+          class="inline-flex cursor-pointer items-center gap-1 rounded-full bg-elevated px-2.5 py-1 text-xs hover:bg-accented"
+          :aria-label="`Убрать фильтр: ${chip.label}`"
+          @click="removeChip(chip.key)"
+        >
+          {{ chip.label }}
+          <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </form>
+  </div>
 
   <!-- Cities Modal Dialog -->
   <UModal :open="showCitiesDialog" @close="closeCitiesDialog">
@@ -452,3 +531,10 @@ onMounted(async () => {
     </template>
   </UModal>
 </template>
+
+<style scoped>
+.filter-control :deep(.relative.inline-flex) {
+  display: flex;
+  width: 100%;
+}
+</style>

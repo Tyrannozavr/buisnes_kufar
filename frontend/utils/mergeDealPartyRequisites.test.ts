@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mergeDealPartyRequisites } from '~/composables/useCompanyBillRequisites'
 import type { Company as DealCompany } from '~/types/dealState'
+
+// Проверяем слияние реквизитов без запуска Nuxt и подключения к API.
+vi.mock('~/api/companyOwner', () => ({}))
+vi.mock('~/stores/user', () => ({}))
+vi.mock('~/stores/documentContext', () => ({}))
 
 describe('mergeDealPartyRequisites §7.4', () => {
 	it('не затирает заполненные поля сделки пустыми значениями из ЛК', () => {

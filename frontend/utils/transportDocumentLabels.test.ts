@@ -17,11 +17,11 @@ describe('buildTransportCellLines §1.4', () => {
 			type: 'transport_expedition',
 		})
 		expect(lines).toHaveLength(1)
-		expect(lines[0]).toContain('Договор экспедиции')
+		expect(lines[0]).toContain('Договор транспортной экспедиции')
 		expect(lines[0]).toContain('TE-100')
 	})
 
-	it('рамочный + заявка + перевозчик — одна кнопка', () => {
+	it('рамочный договор и заявка — отдельные строки документов', () => {
 		const lines = buildTransportCellLines({
 			number: '999',
 			type: 'carriage_contract',
@@ -43,12 +43,10 @@ describe('buildTransportCellLines §1.4', () => {
 				},
 			],
 		})
-		expect(lines).toHaveLength(1)
+		expect(lines).toHaveLength(2)
 		expect(lines[0]).toContain('Договор перевозки')
 		expect(lines[0]).toContain('999')
-		expect(lines[0]).toContain('Заявка №')
-		expect(lines[0]).toContain('ООО «Перевозчик Тест»')
-		expect(lines[0]).toContain(' · ')
+		expect(lines[1]).toContain('Заявка № 1')
 	})
 
 	it('tooltip — многострочный полный текст', () => {

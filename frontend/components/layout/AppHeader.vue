@@ -5,7 +5,6 @@ import { useChatUnreadStore } from '~/stores/chatUnread'
 import { storeToRefs } from 'pinia'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import Logo from './Logo.vue'
 
 const userStore = useUserStore()
 const cartStore = useCartStore()
@@ -52,8 +51,10 @@ const toggleSidebar = () => {
             aria-label="Открыть меню"
             @click="toggleSidebar"
           />
-          <NuxtLink class="flex min-w-0 items-center" to="/">
-            <Logo class="h-10 w-auto max-w-[160px] sm:h-12 sm:max-w-[220px]" />
+          <NuxtLink class="flex min-w-0 items-center" to="/" aria-label="Trade Synergy — главная">
+            <img src="/images/logo.jpg" alt="" width="48" height="48" class="size-10 shrink-0 sm:size-12" />
+            <img src="/images/companyNameWhite.png" alt="Trade Synergy" width="154" height="48"
+              class="relative -top-0.5 -ml-1 hidden h-auto w-30 min-w-0 min-[360px]:block sm:w-40" />
           </NuxtLink>
         </div>
 
@@ -91,7 +92,8 @@ const toggleSidebar = () => {
                   to="/profile"
                   color="neutral"
                   variant="ghost"
-                  class="flex items-center gap-2 max-w-[46vw] sm:max-w-none cursor-pointer"
+                  :aria-label="userStore.companyName || 'Профиль'"
+                  class="flex items-center gap-2 max-w-[40vw] cursor-pointer"
               >
                 <div
                   v-if="userStore.companyLogo"
@@ -108,7 +110,7 @@ const toggleSidebar = () => {
                   name="i-heroicons-user-circle"
                   class="h-8 w-8 shrink-0"
                 />
-                <span class="truncate text-sm sm:text-base">
+                <span class="hidden truncate text-base sm:block">
                   {{ userStore.companyName || 'Профиль' }}
                 </span>
               </UButton>

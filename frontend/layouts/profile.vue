@@ -281,15 +281,15 @@ watch(
 
 <template>
 	<AppLayout>
-		<div class="container mx-auto px-2 py-6 md:px-0">
-			<div class="mb-4 md:mb-6">
+		<div class="container mx-auto px-2 pt-1 pb-4 md:px-0">
+			<div class="mb-5">
 				<Breadcrumbs :current-page-title="pageTitle" />
 			</div>
 
 			<!-- Mobile: sticky bar разделов (сайдбар снизу скрыт) -->
 			<div
 				v-if="!hideProfileSidebar"
-				class="md:hidden sticky top-[72px] z-40 -mx-2 px-2 mb-4"
+				class="md:hidden sticky top-14 z-40 -mx-2 px-2 mb-4"
 			>
 				<button
 					type="button"

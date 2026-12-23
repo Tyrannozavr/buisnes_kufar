@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useDeals } from '~/composables/useDeals'
+import { dealSide } from '~/permissions'
 
 interface BreadcrumbItem {
   label: string
@@ -15,6 +17,7 @@ const props = defineProps({
 })
 
 const route = useRoute()
+const { findDeal } = useDeals()
 const breadcrumbs = ref<BreadcrumbItem[]>([])
 
 function getLabel(path: string): string {
@@ -53,7 +56,7 @@ function getEditorBreadcrumbs(): BreadcrumbItem[] | null {
 
   const editorLabel = props.currentPageTitle || 'Редактор документов'
   const editorPath = route.path
-  const role = route.query.role
+  const role = dealSide(findDeal(Number(route.query.dealId)))
 
   const prefix: BreadcrumbItem[] = [
     { label: 'Главная', path: '/' },
@@ -133,27 +136,45 @@ async function updateBreadcrumbs() {
 }
 
 watch(() => route.path, updateBreadcrumbs, { immediate: true })
-watch(() => route.query.role, updateBreadcrumbs)
+watch(() => route.query.dealId, updateBreadcrumbs)
 watch(() => props.currentPageTitle, updateBreadcrumbs)
 watch(() => route.meta, updateBreadcrumbs, { deep: true })
 </script>
 
 <template>
-  <nav class="flex" aria-label="Breadcrumb">
-    <ol class="flex items-center space-x-2">
-      <li v-for="(item, index) in breadcrumbs" :key="item.path" class="flex items-center">
-        <div v-if="index > 0" class="mx-2 text-gray-400">/</div>
+  <nav class="flex min-w-0" aria-label="Навигационная цепочка">
+    <ol class="flex min-w-0 items-center gap-1 text-sm">
+      <li
+        v-for="(item, index) in breadcrumbs"
+        :key="`${item.path}-${index}`"
+        class="flex min-w-0 items-center gap-1"
+      >
+        <UIcon
+          v-if="index > 0"
+          name="i-heroicons-chevron-right"
+          class="size-3.5 shrink-0 text-gray-300"
+          aria-hidden="true"
+        />
         <NuxtLink
+          v-if="index < breadcrumbs.length - 1"
           :to="item.path"
-          class="text-sm font-medium"
-          :class="[
-            index === breadcrumbs.length - 1
-              ? 'text-gray-500'
-              : 'text-primary-600 hover:text-primary-700'
-          ]"
+          class="inline-flex shrink-0 items-center text-gray-500 transition-colors hover:text-gray-800"
+          :aria-label="item.path === '/' ? 'Главная' : undefined"
+        >
+          <UIcon
+            v-if="item.path === '/'"
+            name="i-heroicons-home"
+            class="size-4"
+          />
+          <span v-else>{{ item.label }}</span>
+        </NuxtLink>
+        <span
+          v-else
+          class="truncate font-medium text-gray-900"
+          aria-current="page"
         >
           {{ item.label }}
-        </NuxtLink>
+        </span>
       </li>
     </ol>
   </nav>

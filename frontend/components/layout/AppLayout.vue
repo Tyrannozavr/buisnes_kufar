@@ -1,6 +1,6 @@
 <template>
   <!-- Приложение работает только в светлой теме (см. nuxt.config.ts). -->
-  <div class="min-h-screen bg-white text-gray-900 pt-22">
+  <div class="min-h-screen bg-white text-gray-900 pt-14">
     <AppHeader 
       :isSidebarOpen="isSidebarOpen"
       @update:isSidebarOpen="isSidebarOpen = $event"
@@ -9,8 +9,8 @@
       :isSidebarOpen="isSidebarOpen"
       @update:isSidebarOpen="isSidebarOpen = $event"
     />
-    <main class="min-h-screen pt-[72px] md:pt-0">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 md:px-4 lg:px-8 py-4">
+    <main class="min-h-screen">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 md:px-4 lg:px-8 pt-2 pb-4">
         <slot />
       </div>
     </main>

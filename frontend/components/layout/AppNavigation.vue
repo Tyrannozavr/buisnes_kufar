@@ -68,12 +68,13 @@ watch(
 	<!-- Desktop Navigation -->
 	<div class="bg-gray-50 border-b hidden md:block">
 		<UContainer>
-			<nav class="flex justify-between space-x-6 md:space-x-0 py-3">
+			<nav class="flex justify-between space-x-6 md:space-x-0 py-1">
 				<UButton
 					v-for="item in navigationItems"
 					:key="item.path"
 					:to="item.path"
 					variant="ghost"
+					size="sm"
 					:color="isActive(item.path) ? 'primary' : 'neutral'"
 					class="text-sm"
 					:class="isActive(item.path) ? 'font-medium' : ''"

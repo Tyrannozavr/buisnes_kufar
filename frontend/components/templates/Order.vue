@@ -8,7 +8,7 @@ import { Editor, TemplateElement } from '~/constants/keys';
 import { normalizeDate, normalizePrice } from '~/utils/normalize';
 import { useRoute } from 'vue-router';
 import { useRouter } from 'vue-router';
-import { useUserStore } from '~/stores/user'; 
+import { dealSide, isDealBuyer } from '~/permissions'
 import { useSaveDeals } from '~/composables/useSaveDeals';
 import {
 	buildOrderDisplayRows,
@@ -17,14 +17,15 @@ import {
 	orderRowHighlightClass,
 } from '~/utils/orderChangeDiff';
 import OrderProductPicker from '~/components/EditorMenu/OrderProductPicker.vue'
+import OkeiUnitSelect from '~/components/company/OkeiUnitSelect.vue'
 
 const route = useRoute()
 const router = useRouter()
-const userStore = useUserStore()
 const { deals, findDeal, deleteDeal, editProductList, editProductComments } = useDeals()
 const { applied, priceFor } = useOrderPrices()
 const { completeSave, saveState } = useSaveDeals()
-const { unitOptions, getOkeiCode } = useUnitsOfMeasurement()
+const openSaveChanges = useTypedState(Editor.OPEN_SAVE_CHANGES, () => ref(0))
+const { getOkeiCode } = useUnitsOfMeasurement()
 const isDisabled = useTypedState(Editor.IS_DISABLED)
 const clearState = useTypedState(Editor.CLEAR_STATE)
 const removeDealState = useTypedState(Editor.REMOVE_DEAL)
@@ -100,11 +101,11 @@ const fillQuery = () => {
     query.dealId = String(orderData.value.dealId)
   }
 
-  if (userStore.companyId === orderData.value.buyer.companyId) {
-		query.role = 'buyer'
-  } else if (userStore.companyId === orderData.value.seller.companyId) {
-		query.role = 'seller'
-  }
+  const side = dealSide({
+    buyer: { companyId: orderData.value.buyer.companyId },
+    seller: { companyId: orderData.value.seller.companyId },
+  })
+  if (side) query.role = side
 
   router.replace({
     query,
@@ -138,7 +139,7 @@ const fillOrderData = () => {
     }
 
     orderData.value = {
-      orderNumber: route.query.role === 'buyer' ? deal.value.buyerOrderNumber || '' : deal.value.sellerOrderNumber || '',
+      orderNumber: isDealBuyer(deal.value) ? deal.value.buyerOrderNumber || '' : deal.value.sellerOrderNumber || '',
       dealId: deal.value.dealId,
       orderDate: deal.value.date,
       comments: deal.value.product.comments,
@@ -153,9 +154,10 @@ const fillOrderData = () => {
 //заполнение формы по данным сделки из query
 const fillFromQuery = () => {
 	const query = route.query
-	if (!query?.dealId || !query?.role) return
+	if (!query?.dealId) return
 
 	deal.value = findDeal(Number(query.dealId)) ?? undefined
+	if (!deal.value) return
 
 	fillOrderData()
 }
@@ -164,7 +166,6 @@ const fillFromQuery = () => {
 watch(
   () => [
     route.query.dealId,
-    route.query.role,
     deals?.value?.length ?? 0,
     loadDealTrigger.value,
   ],
@@ -221,6 +222,38 @@ const addProduct = () => {
 	openProductPicker()
 }
 
+const requestSaveChanges = () => {
+	openSaveChanges.value++
+}
+
+const documentEditHint = ref(false)
+
+watch(isDisabled, (disabled) => {
+	if (!disabled) documentEditHint.value = false
+})
+
+const revealDocumentEdit = () => {
+	if (!isDisabled.value) return
+	documentEditHint.value = true
+}
+
+const enterEditFromDocument = () => {
+	documentEditHint.value = false
+	isDisabled.value = false
+}
+
+const focusCellField = (event: MouseEvent) => {
+	if (isDisabled.value) return
+	const cell = event.currentTarget as HTMLElement
+	const target = event.target as HTMLElement
+	if (target.closest('input, textarea, select, button')) return
+	const field = cell.querySelector<HTMLElement>(
+		'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled])',
+	)
+	if (field instanceof HTMLButtonElement) field.click()
+	else field?.focus()
+}
+
 //очистка формы
 const clearForm = () => {
 	products = []
@@ -265,10 +298,25 @@ watch(() => removeDealState.value,
 	{ deep: true }
 )
 
-//удаление товара из заказа в компоненте
+const {
+	deleteOpen,
+	deleteLoading,
+	deleteTitle,
+	deleteMessage,
+	askDelete,
+	confirmDelete,
+} = useConfirmDelete()
+
 const removeProduct = (product: ProductsInOrder): void => {
-	const index = orderData.value.products.indexOf(product)
-	orderData.value.products.splice(index, 1)
+	const label = product.name?.trim() || product.article?.trim() || 'эту строку'
+	askDelete({
+		title: 'Удалить продукт?',
+		message: `Удалить продукт «${label}» из заказа?`,
+		onConfirm: () => {
+			const index = orderData.value.products.indexOf(product)
+			if (index !== -1) orderData.value.products.splice(index, 1)
+		},
+	})
 }
 
 //заполнение htmlOrder
@@ -278,35 +326,52 @@ onMounted(() => {
 </script>
 
 <template>
-	<div ref="html">
+	<div ref="html" class="relative">
 
-		<table>
-			<tbody>
-				<tr>
-					<td><span>Поставщик:</span> </td>
-					<td style="padding-inline: 10px;">
-						<input :disabled="isRequisitesDisabled" class="" placeholder="ИНН" v-model.trim.lazy="orderData.seller.inn" /><br />
-						<input :disabled="isRequisitesDisabled" placeholder="Название компании"
-							v-model.lazy="orderData.seller.companyName" /><br />
-						<input :disabled="isRequisitesDisabled" placeholder="Юр.Адресс" v-model.lazy="orderData.seller.legalAddress" /><br />
-						<input :disabled="isRequisitesDisabled" placeholder="Контактный телефон"
-							v-model.trim.lazy="orderData.seller.phone" />
-					</td>
-				</tr>
-				<tr>
-					<td>
-						<span>Покупатель:</span>
-					</td>
-					<td style="padding-inline: 10px;">
-						<input :disabled="isRequisitesDisabled" placeholder="Название компании"
-							v-model.lazy="orderData.buyer.companyName" /><br />
-						<input :disabled="isRequisitesDisabled" placeholder="Юр.Адресс" v-model.lazy="orderData.buyer.legalAddress" /><br />
-						<input :disabled="isRequisitesDisabled" placeholder="Контактный телефон"
-							v-model.lazy="orderData.buyer.phone" /><br />
-					</td>
-				</tr>
-			</tbody>
-		</table>
+		<div class="order-parties">
+			<section class="order-party">
+				<div class="order-party__title">Поставщик</div>
+				<input
+					:disabled="isRequisitesDisabled"
+					class="order-party__name"
+					placeholder="Название компании"
+					v-model.lazy="orderData.seller.companyName"
+				/>
+				<label class="order-party__row">
+					<span>ИНН</span>
+					<input :disabled="isRequisitesDisabled" placeholder="ИНН" v-model.trim.lazy="orderData.seller.inn" />
+				</label>
+				<label class="order-party__row">
+					<span>Адрес</span>
+					<input :disabled="isRequisitesDisabled" placeholder="Юридический адрес" v-model.lazy="orderData.seller.legalAddress" />
+				</label>
+				<label class="order-party__row">
+					<span>Тел.</span>
+					<input :disabled="isRequisitesDisabled" placeholder="Контактный телефон" v-model.trim.lazy="orderData.seller.phone" />
+				</label>
+			</section>
+			<section class="order-party">
+				<div class="order-party__title">Покупатель</div>
+				<input
+					:disabled="isRequisitesDisabled"
+					class="order-party__name"
+					placeholder="Название компании"
+					v-model.lazy="orderData.buyer.companyName"
+				/>
+				<label class="order-party__row">
+					<span>ИНН</span>
+					<input :disabled="isRequisitesDisabled" placeholder="ИНН" v-model.trim.lazy="orderData.buyer.inn" />
+				</label>
+				<label class="order-party__row">
+					<span>Адрес</span>
+					<input :disabled="isRequisitesDisabled" placeholder="Юридический адрес" v-model.lazy="orderData.buyer.legalAddress" />
+				</label>
+				<label class="order-party__row">
+					<span>Тел.</span>
+					<input :disabled="isRequisitesDisabled" placeholder="Контактный телефон" v-model.lazy="orderData.buyer.phone" />
+				</label>
+			</section>
+		</div>
 
 		<h1 style="font-weight: 700;" class="font-bold my-2">Заказ на поставку
 			<span>{{ orderData.orderNumber }}</span>
@@ -344,10 +409,14 @@ onMounted(() => {
           :key="`${product.article}-${product.name}-${index}`"
           :class="rowClass(product)"
         >
-          <td class="border">
+          <td class="border align-middle">
             <span>{{ index + 1 }}</span>
           </td>
-          <td class="border align-top" :class="cellClass(product, 'name')">
+          <td
+            class="border align-middle product-field-cell"
+            :class="cellClass(product, 'name')"
+            @click="focusCellField"
+          >
             <textarea
               v-if="!isDisabled"
               rows="2"
@@ -357,7 +426,11 @@ onMounted(() => {
             />
             <span v-else class="product-name-field">{{ product.name }}</span>
           </td>
-          <td class="border align-top" :class="cellClass(product, 'article')">
+          <td
+            class="border align-middle product-field-cell"
+            :class="cellClass(product, 'article')"
+            @click="focusCellField"
+          >
             <input
               v-if="!isDisabled"
               class="product-article-field w-full min-w-0 px-1 text-center text-sm"
@@ -366,7 +439,11 @@ onMounted(() => {
             />
             <span v-else class="product-article-field">{{ product.article }}</span>
           </td>
-          <td class="border" :class="cellClass(product, 'quantity')">
+          <td
+            class="border align-middle product-field-cell"
+            :class="cellClass(product, 'quantity')"
+            @click="focusCellField"
+          >
             <input
               :disabled="isDisabled"
               class="w-full min-w-0 px-1 text-center text-sm"
@@ -374,24 +451,26 @@ onMounted(() => {
               v-model.number="product.quantity"
             />
           </td>
-          <td class="border" :class="cellClass(product, 'units')">
-            <select
+          <td
+            class="border align-middle product-field-cell"
+            :class="cellClass(product, 'units')"
+            @click="focusCellField"
+          >
+            <OkeiUnitSelect
               v-if="!isDisabled"
-              :value="product.units"
-              class="product-unit-select w-full min-w-0 px-1 text-center text-sm"
-              @change="product.units = ($event.target as HTMLSelectElement).value"
-            >
-              <option value="">—</option>
-              <option v-for="opt in unitOptions" :key="opt.value" :value="opt.value">
-                {{ opt.label }}
-              </option>
-            </select>
+              v-model="product.units"
+              variant="cell"
+            />
             <span v-else class="block w-full text-center text-sm">{{ product.units || '—' }}</span>
           </td>
-          <td class="border">
+          <td class="border align-middle">
             <span class="block w-full text-center text-sm">{{ getOkeiCode(product.units) || '—' }}</span>
           </td>
-          <td class="border" :class="cellClass(product, 'price')">
+          <td
+            class="border align-middle product-field-cell"
+            :class="cellClass(product, 'price')"
+            @click="focusCellField"
+          >
             <input
               :disabled="isDisabled || product.price == null || priceFor(product) != null"
               class="w-full min-w-0 px-1 text-center text-sm"
@@ -399,20 +478,20 @@ onMounted(() => {
               v-model.number="product.price"
             />
           </td>
-          <td class="border" :class="cellClass(product, 'amount')">
+          <td class="border align-middle" :class="cellClass(product, 'amount')">
             <span>{{ lineAmount(product)?.toFixed(2) }}</span>
           </td>
-          <td>
-            <span v-show="!isDisabled" class="w-[10px] cursor-pointer" @click="removeProduct(product)">
-              <svg class="w-7 h-5 fill-none stroke-neutral-400 hover:stroke-red-400"
-                xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24">
-                <g class="fill-white stroke-neutral-400 hover:stroke-red-400" stroke-linecap="round"
-                  stroke-linejoin="round" stroke-width="3">
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="m15 9l-6 6m0-6l6 6" />
-                </g>
-              </svg>
-            </span>
+          <td class="align-middle print:hidden" data-no-print>
+            <button
+              v-show="!isDisabled"
+              type="button"
+              class="inline-flex items-center justify-center rounded p-0.5 text-neutral-400 hover:bg-red-50 hover:text-red-500"
+              aria-label="Удалить продукт"
+              title="Удалить продукт"
+              @click="removeProduct(product)"
+            >
+              <UIcon name="i-lucide-trash-2" class="size-5" />
+            </button>
           </td>
 
         </tr>
@@ -431,19 +510,19 @@ onMounted(() => {
           <td class="border order-change-removed"><span>{{ product.amount }}</span></td>
           <td />
         </tr>
-        <tr v-show="!isDisabled">
-          <td colspan="8" class="border text-left">
-            <button
-              type="button"
-              class="w-full text-left text-gray-400 hover:text-gray-700 cursor-pointer"
-              @click="addProduct()"
-            >
-              Добавить продукт
-            </button>
-          </td>
-        </tr>
       </tbody>
     </table>
+
+		<div v-if="!isDisabled" class="mt-3 print:hidden" data-no-print>
+			<button
+				type="button"
+				class="flex w-full items-center justify-center gap-2 rounded-md border-2 border-dashed border-emerald-500 bg-emerald-50 px-3 py-2.5 text-sm font-semibold text-emerald-800 transition-colors hover:border-emerald-600 hover:bg-emerald-100"
+				@click="addProduct()"
+			>
+				<UIcon name="i-lucide-plus" class="size-4 shrink-0" />
+				Добавить продукт
+			</button>
+		</div>
 
 		<p
 			:class="{ 'order-change-modified-inline': orderChangeDiff?.total_amount_changed }"
@@ -454,38 +533,72 @@ onMounted(() => {
 		<p><span class="underline underline-offset-4">{{ totalWords }}</span></p>
 		<br />
 
-		<table>
-      <tbody>
-        <tr>
-          <td>Менеджер</td>
-          <td class="w-2/6">
-            <input :disabled="isRequisitesDisabled" placeholder="Имя продавца" v-model.lazy="orderData.seller.ownerName"  />
-          </td>
-          <td>Покупатель</td>
-          <td class="w-2/6">
-            <input :disabled="isRequisitesDisabled" placeholder="Имя покупателя" v-model.lazy="orderData.buyer.ownerName" />
-          </td>
-        </tr>
-      </tbody>
-		</table>
+		<div class="order-signs">
+			<label class="order-sign">
+				<span>Менеджер</span>
+				<input :disabled="isRequisitesDisabled" placeholder="Имя продавца" v-model.lazy="orderData.seller.ownerName" />
+			</label>
+			<label class="order-sign">
+				<span>Покупатель</span>
+				<input :disabled="isRequisitesDisabled" placeholder="Имя покупателя" v-model.lazy="orderData.buyer.ownerName" />
+			</label>
+		</div>
 		<br />
-		<UTooltip
-			:text="isDisabled && route.query.role === 'seller' ? 'Нажмите «Редактировать» в меню справа' : ''"
-			:disabled="!(isDisabled && route.query.role === 'seller')"
-		>
-			<textarea
-				:disabled="isDisabled"
-				placeholder="Комментарии"
-				v-model.lazy="orderData.comments"
-				class="w-full h-15 max-h-40"
-				:class="{ 'order-change-modified': orderChangeDiff?.comments_changed }"
+		<textarea
+			:disabled="isDisabled"
+			placeholder="Комментарии"
+			v-model.lazy="orderData.comments"
+			class="w-full h-15 max-h-40"
+			:class="{ 'order-change-modified': orderChangeDiff?.comments_changed }"
+		/>
+
+		<div v-if="!isDisabled" class="mt-4 print:hidden" data-no-print>
+			<UButton
+				label="Сохранить изменения"
+				icon="i-lucide-save"
+				size="xl"
+				color="primary"
+				class="w-full justify-center"
+				@click="requestSaveChanges"
 			/>
-		</UTooltip>
+		</div>
+
+		<button
+			v-if="isDisabled && !documentEditHint"
+			type="button"
+			class="absolute inset-0 z-10 cursor-pointer bg-transparent print:hidden"
+			data-no-print
+			aria-label="Редактировать заказ"
+			@click="revealDocumentEdit"
+		/>
+		<div
+			v-if="isDisabled && documentEditHint"
+			class="absolute inset-0 z-10 flex items-center justify-center bg-black/50 print:hidden"
+			data-no-print
+			@click.stop="documentEditHint = false"
+		>
+			<UButton
+				label="Редактировать"
+				icon="i-lucide-file-pen"
+				color="primary"
+				size="lg"
+				class="shadow-lg"
+				@click.stop="enterEditFromDocument"
+			/>
+		</div>
 
 		<OrderProductPicker
 			v-model:open="isProductPickerOpen"
 			:seller-company-id="sellerCompanyId"
 			@select="addProductFromCatalog"
+		/>
+
+		<ConfirmDeleteModal
+			v-model:open="deleteOpen"
+			:title="deleteTitle"
+			:message="deleteMessage"
+			:loading="deleteLoading"
+			@confirm="confirmDelete"
 		/>
 	</div>
 </template>
@@ -514,6 +627,87 @@ textarea {
 	vertical-align: middle;
 }
 
+.order-parties {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 10px;
+	margin-top: 0;
+	margin-bottom: 8px;
+}
+
+.order-party {
+	min-width: 0;
+}
+
+.order-party__title {
+	font-weight: 700;
+	font-size: 14px;
+	margin-top: 0;
+	margin-bottom: 4px;
+}
+
+.order-party__name {
+	display: block;
+	width: 100%;
+	box-sizing: border-box;
+	font-weight: 700;
+	margin-bottom: 4px;
+	padding-left: 0;
+	padding-right: 0;
+}
+
+.order-party__row {
+	display: grid;
+	grid-template-columns: 42px 1fr;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+}
+
+.order-party__row span {
+	color: #555;
+	font-size: 12px;
+}
+
+.order-party__row input,
+.order-party input {
+	display: block;
+	width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
+	padding-left: 0;
+}
+
+.order-signs {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 10px;
+	margin: 4px 0 8px;
+}
+
+.order-sign {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	margin: 0;
+}
+
+.order-sign span {
+	font-weight: 700;
+	font-size: 14px;
+	white-space: nowrap;
+}
+
+.order-sign input {
+	display: block;
+	width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
+	padding-left: 0;
+}
+
 .product-name-field {
 	display: block;
 	white-space: normal;
@@ -532,12 +726,22 @@ textarea {
 	line-height: 1.35;
 }
 
-.product-unit-select {
-	border: 1px solid #d4d4d4;
-	border-radius: 0.375rem;
-	background: #fff;
-	padding: 2px 4px;
-	line-height: 1.35;
+#products td.product-field-cell {
+	padding: 0;
+	cursor: text;
+	vertical-align: middle;
+}
+
+#products td.product-field-cell input,
+#products td.product-field-cell textarea,
+#products td.product-field-cell button {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 2.5rem;
+	height: 100%;
+	margin: 0;
+	border: none;
+	background: transparent;
 }
 
 .order-change-modified,

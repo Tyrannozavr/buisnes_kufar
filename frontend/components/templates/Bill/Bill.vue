@@ -165,17 +165,11 @@
 							v-model.lazy="product.quantity" />
 					</td>
 					<td class="border">
-						<select
+						<OkeiUnitSelect
 							v-if="!isDisabled"
-							:value="product.units"
-							class="product-unit-select w-full min-w-0 px-1 text-center text-sm"
-							@change="product.units = ($event.target as HTMLSelectElement).value"
-						>
-							<option value="">—</option>
-							<option v-for="opt in unitOptions" :key="opt.value" :value="opt.value">
-								{{ opt.label }}
-							</option>
-						</select>
+							v-model="product.units"
+							variant="cell"
+						/>
 						<span v-else class="block w-full text-center text-sm">{{ product.units || '—' }}</span>
 					</td>
 					<td class="border">
@@ -351,11 +345,12 @@ import { useBillFillState } from '~/composables/useBillFillState';
 import { normalizeDate } from '~/utils/normalize';
 import type { BillData } from '~/types/bill';
 import { TemplateElement } from '~/constants/keys';
-import { useUserStore } from '~/stores/user';
+import { canEditSellerDocuments, dealSide } from '~/permissions';
 import type { ProductItem } from '~/types/dealState';
 import type { ProductsInOrder } from '~/types/order';
 import type { OfficialBill } from '~/types/bill';
 import PersonSelector from '~/components/tables/PersonSelector.vue';
+import OkeiUnitSelect from '~/components/company/OkeiUnitSelect.vue';
 import numberToWordsRu from 'number-to-words-ru';
 import { useSaveDeals } from '~/composables/useSaveDeals';
 import BillContract from './Bill-Contract.vue';
@@ -394,9 +389,8 @@ const {
 
 const route = useRoute()
 const router = useRouter()
-const userStore = useUserStore()
 const { completeSave, saveState } = useSaveDeals()
-const { unitOptions, getOkeiCode } = useUnitsOfMeasurement()
+const { getOkeiCode } = useUnitsOfMeasurement()
 const { loadBillRequisites, mergeDealPartyRequisites } = useCompanyBillRequisites()
 const { billAwaitingFill, clearBillAwaitingFill } = useBillFillState()
 const isDisabled = useTypedState(Editor.IS_DISABLED)
@@ -803,11 +797,11 @@ const fillQuery = () => {
     query.dealId = String(billData.value.dealId)
   }
 
-  if (userStore.companyId === billData.value.buyer.companyId) {
-		query.role = 'buyer'
-  } else if (userStore.companyId === billData.value.seller.companyId) {
-		query.role = 'seller'
-  }
+  const side = dealSide({
+    buyer: { companyId: billData.value.buyer.companyId },
+    seller: { companyId: billData.value.seller.companyId },
+  })
+  if (side) query.role = side
 
   router.replace({
     query,
@@ -923,7 +917,7 @@ const fillBillData = async () => {
 			baseDocumentName: official.baseDocumentName,
 		}))
 
-		if (route.query.role === 'seller') {
+		if (canEditSellerDocuments(deal)) {
 			const fresh = await loadBillRequisites(seller.companyId)
 			if (fresh) {
 				seller = mergeDealPartyRequisites(seller, fresh.party)
@@ -991,7 +985,6 @@ const fillFromQuery = async () => {
 watch(
   () => [
     route.query.dealId,
-    route.query.role,
 		deals?.value?.length ?? 0,
 		findDeal(Number(route.query.dealId))?.bill.number ?? '',
     loadDealTrigger.value,
@@ -1011,7 +1004,7 @@ watch(
 		try {
 			const dealId = billData.value.dealId
 
-			if (route.query.role === 'seller') {
+			if (canEditSellerDocuments(findDeal(dealId))) {
 				await editProductList(dealId, billData.value.products)
 				await editBuyerCompany(dealId, billData.value.buyer)
 				await editSellerCompany(dealId, billData.value.seller)
@@ -1185,14 +1178,6 @@ textarea {
 	word-break: break-all;
 	overflow-wrap: anywhere;
 	text-align: center;
-	line-height: 1.35;
-}
-
-.product-unit-select {
-	border: 1px solid #d4d4d4;
-	border-radius: 0.375rem;
-	background: #fff;
-	padding: 2px 4px;
 	line-height: 1.35;
 }
 

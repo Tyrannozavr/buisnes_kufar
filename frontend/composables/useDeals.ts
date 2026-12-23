@@ -24,6 +24,7 @@ import {
 } from "~/utils/dealsMapper"
 import { Editor } from "~/constants/keys"
 import { usePurchasesApi } from "~/api/purchases"
+import { isDealBuyer } from "~/permissions"
 import { storeToRefs } from "pinia"
 import type { ProductInCheckout } from "~/types/product"
 import type { SupplyContractEntityCreate } from "~/types/supplyContractEntity"
@@ -252,7 +253,7 @@ export const useDeals = (options?: { role?: DealsLoadRole }) => {
 		const route = useRoute()
 		const activeTab = useTypedState(Editor.ACTIVE_TAB)
 		const orderOnly =
-			route.query.role === "buyer" || activeTab.value === "0"
+			isDealBuyer(findDeal(dealId)) || activeTab.value === "0"
 		const body = orderOnly
 			? createBodyForOrderUpdate(dealId)
 			: createBodyForUpdate(dealId)

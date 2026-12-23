@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Product } from '~/types/product'
 import { productDraft } from '~/utils/productDraft'
-import OkeiPicker from './OkeiPicker.vue'
+import OkeiUnitSelect from './OkeiUnitSelect.vue'
 import { uploadProductImages, deleteProductImage } from '~/api/me/products'
 
 const props = defineProps({
@@ -24,16 +24,9 @@ const formData = ref(productDraft())
 const loading = ref(false);
 const busy = computed(() => props.saving || loading.value)
 
-const pickerOpen = ref(false)
-function selectUnit(symbol: string) {
-  formData.value.unit_of_measurement = symbol
-  pickerOpen.value = false
-}
-
 // Повторное открытие той же карточки не должно возвращать несохранённый черновик.
 watch(() => props.modelValue, (open, _, onCleanup) => {
   if (!open) return
-  pickerOpen.value = false
   formData.value = productDraft(props.product)
   if (!props.product) {
     onCleanup(() => formData.value.images.forEach(url => URL.revokeObjectURL(url)))
@@ -287,17 +280,7 @@ const handleClose = () => {
               />
             </UFormField>
             <UFormField label="Единица измерения" class="min-w-0">
-              <UFieldGroup class="flex w-full items-stretch">
-                <UInput :model-value="formData.unit_of_measurement" readonly class="min-w-0 flex-1" />
-                <UModal v-model:open="pickerOpen" title="Единицы измерения ОКЕИ" :transition="false"
-                  description="Выберите единицу измерения для товара" :ui="{ content: 'max-w-xl' }">
-                  <UButton type="button" color="neutral" variant="outline" icon="i-heroicons-ellipsis-horizontal"
-                    :ui="{ leadingIcon: 'size-5' }" aria-label="Выбрать единицу измерения по ОКЕИ" />
-                  <template #body>
-                    <OkeiPicker :selected="formData.unit_of_measurement" @select="selectUnit" />
-                  </template>
-                </UModal>
-              </UFieldGroup>
+              <OkeiUnitSelect v-model="formData.unit_of_measurement" variant="form" />
             </UFormField>
           </div>
 

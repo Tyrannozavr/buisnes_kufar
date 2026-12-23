@@ -180,6 +180,7 @@ import A4Page from '~/components/ui/A4-page.vue'
 import { useDeals } from '~/composables/useDeals'
 import { useDocumentContextStore } from '~/stores/documentContext'
 import { useCreateBillFromSales } from '~/composables/useCreateBillFromSales'
+import { dealSide, isDealBuyer } from '~/permissions'
 import { useRouter } from 'vue-router'
 import {
 	HASH_TO_TAB,
@@ -227,6 +228,7 @@ if (import.meta.client) {
 
 const isDisabled = useTypedState(Editor.IS_DISABLED, () => ref(true))
 const loadDealTrigger = useTypedState(Editor.LOAD_DEAL_TRIGGER, () => ref(0))
+useTypedState(Editor.OPEN_SAVE_CHANGES, () => ref(0))
 const { ensureDealLoaded, findDeal } = useDeals()
 const documentContext = useDocumentContextStore()
 const { startCreateBillByDealId, isBusy: isCreateBillBusy } = useCreateBillFromSales()
@@ -243,6 +245,14 @@ const loadEditorDeal = async (id: number): Promise<void> => {
 	}
 	const ok = await ensureDealLoaded(id)
 	if (ok) {
+		const loaded = findDeal(id)
+		const side = dealSide(loaded)
+		if (side && route.query.role !== side) {
+			await router.replace({
+				query: { ...route.query, role: side },
+				hash: route.hash,
+			})
+		}
 		try {
 			await documentContext.load(id, { force: true })
 		} catch (error) {
@@ -280,14 +290,16 @@ watch(
 )
 
 /** §3.3: покупатель редактирует только вкладку «Заказ»; счёт/договор — просмотр */
+const currentDeal = computed(() => findDeal(dealId.value))
+const isBuyerRole = computed(() => isDealBuyer(currentDeal.value))
+
 watch([isDisabled, activeTab], ([disabled, tab]) => {
-	if (route.query.role !== 'buyer' || disabled) return
+	if (!isBuyerRole.value || disabled) return
 	if (tab !== '0') {
 		isDisabled.value = true
 	}
 })
 
-const currentDeal = computed(() => findDeal(dealId.value))
 const closingDocs = computed(() => closingEntries(currentDeal.value?.closingDocuments))
 const selectedClosing = computed(() => route.query.closingType
 	? closingDocs.value.find(doc => doc.type === route.query.closingType)
@@ -296,7 +308,6 @@ provideOrderPrices(currentDeal)
 const hasBill = computed(() =>
 	Boolean(currentDeal.value?.billDate || currentDeal.value?.bill?.number),
 )
-const isBuyerRole = computed(() => route.query.role === 'buyer')
 
 /** Пустая вкладка «Счет» без меню — только кнопка создания. Вкладка «Договор» (§2) — с меню. */
 const showEditorMenu = computed(() => {

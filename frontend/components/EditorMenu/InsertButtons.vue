@@ -2,7 +2,7 @@
 import { Editor } from '~/constants/keys'
 import { useDeals } from '~/composables/useDeals'
 import { useBillFillState } from '~/composables/useBillFillState'
-import OrderPricePicker from './OrderPricePicker.vue'
+import { canFillDealDocuments } from '~/permissions'
 
 const toast = useToast()
 const route = useRoute()
@@ -14,34 +14,23 @@ const { clearBillAwaitingFill } = useBillFillState()
 
 const confirmOpen = ref(false)
 
-const canFill = computed(() => Boolean(route.query.dealId && route.query.role))
-const isBuyer = computed(() => route.query.role === 'buyer')
+const currentDeal = computed(() => findDeal(Number(route.query.dealId)))
+const canFill = computed(() => Boolean(route.query.dealId && canFillDealDocuments(currentDeal.value)))
 
 /**
  * ТЗ_15 §7.4: не проверяем заполненность полей компании/бланка.
  * Достаточно сделки и роли продавца — даже при пустых реквизитах.
  */
-const isFillDisabled = computed(() => {
-	if (!canFill.value || isBuyer.value) return true
-	return route.query.role !== 'seller'
-})
+const isFillDisabled = computed(() => !canFill.value)
 
 const fillTooltip = computed(() => {
 	if (!isFillDisabled.value) return ''
-	if (isBuyer.value) {
-		return 'Заполнить данными может только поставщик'
-	}
-	if (!canFill.value) return 'Сделка не выбрана'
-	return 'Доступно только поставщику по выбранной сделке'
+	if (!canFill.value) return 'Заполнить данными может только поставщик'
+	return ''
 })
 
 const openConfirm = () => {
-	if (isBuyer.value) return
-
-	if (!canFill.value) {
-		toast.add({ title: 'Сделка не выбрана', color: 'warning' })
-		return
-	}
+	if (!canFill.value) return
 
 	// §7.4: не блокируем из‑за пустых реквизитов — подставляем что есть
 	const deal = findDeal(Number(route.query.dealId))
@@ -78,7 +67,7 @@ const applyFill = () => {
 </script>
 
 <template>
-	<div class="w-full">
+	<div class="flex w-full flex-col gap-2">
 		<UTooltip :text="fillTooltip" :disabled="!fillTooltip">
 			<span
 				class="block w-full"
@@ -87,13 +76,13 @@ const applyFill = () => {
 				<UButton
 					label="Заполнить данными"
 					icon="i-lucide-file-input"
+					color="primary"
 					class="w-full justify-center"
 					:disabled="isFillDisabled"
 					@click="openConfirm"
 				/>
 			</span>
 		</UTooltip>
-		<OrderPricePicker v-if="activeTab === '0' && !isBuyer" />
 
 		<UModal v-model:open="confirmOpen" title="Данные будут изменены. Продолжить?">
 			<template #body>

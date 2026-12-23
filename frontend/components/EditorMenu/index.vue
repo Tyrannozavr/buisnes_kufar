@@ -58,13 +58,51 @@
 			</div>
 
 			<div v-else class="flex flex-col justify-between gap-5">
-				<p
-					v-if="pendingReviewHint"
-					class="text-sm text-neutral-500 text-center px-1"
-				>
-					Изменения отправлены контрагенту. Ожидайте ответа.
-				</p>
 				<InsertButtons v-if="!isHiddenForBuyer && activeTab !== '5'" />
+
+				<div v-if="!isHiddenForBuyer && isDisabled" class="flex flex-col gap-2">
+					<UTooltip
+						:text="tooltipEdit"
+						:disabled="!tooltipEdit || isStrictExpeditionTab"
+					>
+						<span
+							class="block w-full"
+							:class="{ 'cursor-not-allowed': tooltipEdit && !isStrictExpeditionTab }"
+						>
+							<UButton
+								:disabled="isStrictExpeditionTab ? false : !isDisabled"
+								@click="editButton()"
+								label="Редактировать"
+								icon="i-lucide-file-pen"
+								color="primary"
+								size="lg"
+								class="w-full justify-center"
+							/>
+						</span>
+					</UTooltip>
+				</div>
+
+				<div v-if="!isHiddenForBuyer && !isDisabled" class="flex flex-col gap-2">
+					<UButton
+						label="Сохранить изменения"
+						icon="i-lucide-save"
+						size="xl"
+						color="primary"
+						class="w-full justify-center"
+						@click="modalIsOpenSaveChanges = true"
+					/>
+					<UButton
+						label="Отменить изменения"
+						size="lg"
+						class="w-full justify-center"
+						color="neutral"
+						variant="subtle"
+						:disabled="isDisabled"
+						@click="editButton()"
+					/>
+				</div>
+
+				<OrderPricePicker v-if="activeTab === '0' && canPickPriceList" />
 
 				<div v-if="activeTab === '0' && !isBuyerRole">
 					<OrderMenu :inDevelopment />
@@ -112,6 +150,8 @@
 							@click="(clearInput(), searchInCurrentDocument(activeTab))"
 							label="Поиск"
 							icon="i-lucide-search"
+							color="neutral"
+							variant="subtle"
 							class="p-1 h-10 text-sm"
 						/>
 
@@ -172,6 +212,8 @@
 								label="Печать"
 								@click="printCurrentDocument(activeTab)"
 								icon="i-lucide-printer"
+								color="neutral"
+								variant="subtle"
 								class="p-1 w-[97px] h-10 text-sm"
 								:disabled="!isDisabled"
 							/>
@@ -183,6 +225,8 @@
 								label="DOC"
 								@click="handleDownloadCurrentDocx(activeTab)"
 								icon="i-lucide-dock"
+								color="neutral"
+								variant="subtle"
 								class="p-1 w-[81px] h-10 text-sm"
 								:loading="isDocxDownloading"
 								:disabled="!isDisabled || isDocxDownloading"
@@ -195,6 +239,8 @@
 								label="PDF"
 								@click="handleDownloadCurrentPdf(activeTab)"
 								icon="i-lucide-dock"
+								color="neutral"
+								variant="subtle"
 								class="p-1 w-[77px] h-10 text-sm"
 								:loading="isPdfDownloading"
 								:disabled="!isDisabled || isPdfDownloading"
@@ -203,34 +249,7 @@
 					</UTooltip>
 				</div>
 
-				<p
-					v-if="!isHiddenForBuyer && isDisabled"
-					class="text-xs text-neutral-500 dark:text-neutral-400 text-center -mt-1"
-				>
-					Режим просмотра. Нажмите «Редактировать» для правок.
-				</p>
-
 				<div v-if="!isHiddenForBuyer" class="flex flex-col gap-2">
-					<UTooltip
-						:text="tooltipEdit"
-						:disabled="!tooltipEdit || isStrictExpeditionTab"
-					>
-						<span
-							class="block w-full"
-							:class="{ 'cursor-not-allowed': tooltipEdit && !isStrictExpeditionTab }"
-						>
-							<UButton
-								:disabled="isStrictExpeditionTab ? false : !isDisabled"
-								@click="editButton()"
-								label="Редактировать"
-								icon="i-lucide-file-pen"
-								color="neutral"
-								variant="subtle"
-								class="active:bg-green-500 w-full justify-center"
-							/>
-						</span>
-					</UTooltip>
-
 					<div class="flex gap-2">
 						<UButton
 							label="Удалить данные"
@@ -277,34 +296,6 @@
 					</div>
 				</div>
 
-				<div v-if="!isHiddenForBuyer && !isDisabled" class="">
-					<UButton
-						label="Отменить изменения"
-						size="lg"
-						class="w-full justify-center"
-						color="neutral"
-						variant="subtle"
-						:disabled="isDisabled"
-						@click="editButton()"
-					/>
-				</div>
-
-				<div v-if="!isHiddenForBuyer" class="flex flex-row justify-between">
-					<UTooltip
-						:text="tooltipSave"
-						:disabled="!tooltipSave"
-					>
-						<span class="block w-full" :class="{ 'cursor-not-allowed': tooltipSave }">
-							<UButton
-								label="Отправить контрагенту и сохранить"
-								size="xl"
-								class="w-full justify-center pointer-events-auto"
-								:disabled="isDisabled"
-								@click="modalIsOpenSaveChanges = true"
-							/>
-						</span>
-					</UTooltip>
-				</div>
 			</div>
 
 			<!-- Сканы видны всегда (в т.ч. при согласовании изменений заказа у контрагента) -->
@@ -315,6 +306,13 @@
 				:read-only="isBuyerRole || canRespondToChanges"
 				:edit-enabled="true"
 			/>
+
+			<p
+				v-if="pendingReviewHint && !canRespondToChanges"
+				class="px-0.5 text-[11px] font-normal leading-snug text-neutral-400 dark:text-neutral-500"
+			>
+				Изменения отправлены контрагенту. Ожидайте ответа.
+			</p>
 			</div>
 		</UCard>
 	</div>
@@ -343,6 +341,7 @@ import CarriageOrderMenu from "./CarriageOrderMenu.vue"
 import ExpeditionContractMenu from "./ExpeditionContractMenu.vue"
 import StrictExpeditionMenu from "./StrictExpeditionMenu.vue"
 import InsertButtons from "./InsertButtons.vue"
+import OrderPricePicker from "./OrderPricePicker.vue"
 import OrderMenu from "./OrderMenu.vue"
 import BillMenu from "./BillMenu.vue"
 import DealDocumentScans from "./DealDocumentScans.vue"
@@ -368,6 +367,7 @@ import {
 } from "~/utils/counterpart"
 import type { CounterpartData } from "~/utils/counterpart"
 import { useDeals } from "~/composables/useDeals"
+import { canEditSellerDocuments, canSelectOrderPriceList, dealSide, isDealBuyer } from "~/permissions"
 import {
 	useAcceptDealChangesQuery,
 	useRejectDealChangesQuery,
@@ -387,8 +387,11 @@ const supplyContractPreviewElement = useTypedState(Editor.SUPPLY_CONTRACT_PREVIE
 const isDisabled = useTypedState(Editor.IS_DISABLED, () => ref(true))
 const billType = useTypedState(Editor.BILL_TYPE)
 const loadDealTrigger = useTypedState(Editor.LOAD_DEAL_TRIGGER, () => ref(0))
+const openSaveChanges = useTypedState(Editor.OPEN_SAVE_CHANGES, () => ref(0))
 const orderChangeDiff = useTypedState(Editor.ORDER_CHANGE_DIFF, () => ref(null))
-const { createNewDealVersion, refreshDealFromServer } = useDeals()
+const { createNewDealVersion, refreshDealFromServer, findDeal } = useDeals()
+const currentDeal = computed(() => findDeal(Number(route.query.dealId)))
+const canPickPriceList = computed(() => canSelectOrderPriceList(currentDeal.value))
 
 const transportDocType = computed(() => String(route.query.transportDocType || ""))
 
@@ -471,7 +474,7 @@ const inDevelopment = () => {
 }
 
 /** §3.3: покупатель редактирует только заказ; счёт/договор — просмотр */
-const isBuyerRole = computed(() => route.query.role === "buyer")
+const isBuyerRole = computed(() => isDealBuyer(currentDeal.value))
 
 const tooltipEdit = computed(() => {
 	if (isBuyerRole.value && activeTab.value !== "0") return ""
@@ -487,12 +490,6 @@ const tooltipPreviewExport = computed(() => {
 	if (!isDisabled.value) {
 		return "Печать и экспорт доступны в режиме просмотра. Сохраните изменения или нажмите «Отменить изменения»."
 	}
-	return ""
-})
-
-const tooltipSave = computed(() => {
-	if (isHiddenForBuyer.value) return ""
-	if (isDisabled.value) return "Сначала нажмите «Редактировать», чтобы изменить документ"
 	return ""
 })
 
@@ -737,10 +734,16 @@ const removeCurrentDeal = () => {
 const { startSave } = useSaveDeals()
 const modalIsOpenSaveChanges = ref(false)
 
+watch(openSaveChanges, (next, prev) => {
+	if (next > (prev ?? 0) && !isDisabled.value && !isHiddenForBuyer.value) {
+		modalIsOpenSaveChanges.value = true
+	}
+})
+
 /** Сохранить сделку на сервер перед DOC/PDF — экспорт читает данные из API, не с экрана. */
 const persistDealBeforeExport = async (): Promise<boolean> => {
 	const dealId = Number(route.query.dealId)
-	if (!dealId || Number.isNaN(dealId) || route.query.role !== "seller") {
+	if (!dealId || Number.isNaN(dealId) || !canEditSellerDocuments(currentDeal.value)) {
 		return true
 	}
 	try {
@@ -753,7 +756,7 @@ const persistDealBeforeExport = async (): Promise<boolean> => {
 		console.error("persistDealBeforeExport:", err)
 		useToast().add({
 			title: "Не удалось сохранить перед экспортом",
-			description: "Сначала нажмите «Отправить контрагенту и сохранить»",
+			description: "Сначала нажмите «Сохранить изменения»",
 			color: "error",
 		})
 		return false
@@ -765,7 +768,7 @@ const persistDealBeforeExport = async (): Promise<boolean> => {
 const counterpartData = computed(() =>
 	getCounterpartData(
 		Number(route.query.dealId),
-		String(route.query.role ?? ""),
+		dealSide(currentDeal.value) ?? "",
 	),
 )
 
@@ -783,7 +786,7 @@ const saveDealVersion = async (): Promise<void> => {
 const confirmSaveAndNotify = async (): Promise<void> => {
 	modalIsOpenSaveChanges.value = false
 	const dealId = Number(route.query.dealId)
-	const role = route.query.role as "buyer" | "seller"
+	const role = dealSide(currentDeal.value) ?? "buyer"
 
 	try {
 		if (activeTab.value === "5") {
@@ -967,7 +970,7 @@ const changeReviewActionLoading = ref(false)
 
 const confirm = async () => {
 	const dealId = Number(route.query.dealId)
-	const role = route.query.role as "buyer" | "seller"
+	const role = dealSide(currentDeal.value) ?? "buyer"
 	if (!dealId) return
 
 	changeReviewActionLoading.value = true
@@ -1000,7 +1003,7 @@ const confirm = async () => {
 
 const reject = async () => {
 	const dealId = Number(route.query.dealId)
-	const role = route.query.role as "buyer" | "seller"
+	const role = dealSide(currentDeal.value) ?? "buyer"
 	if (!dealId) return
 
 	changeReviewActionLoading.value = true

@@ -12,6 +12,8 @@ export const injectionKeys = {
 
 export const enum Editor {
 	SAVE_STATE = 'saveState',
+	/** Инкремент открывает диалог сохранения из формы документа */
+	OPEN_SAVE_CHANGES = 'openSaveChanges',
 	IS_DISABLED = 'isDisabled',
 	CLEAR_STATE = 'clearState',
 	REMOVE_DEAL = 'removeDealState',

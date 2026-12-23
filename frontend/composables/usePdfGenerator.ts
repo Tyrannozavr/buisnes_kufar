@@ -56,6 +56,7 @@ export const usePdfGenerator = () => {
 
 	const replaceTextareasAndInputs = (element: any) => {
 		const newElement: HTMLElement = element.cloneNode(true) as HTMLElement;
+		newElement.querySelectorAll(".print\\:hidden, [data-no-print]").forEach((node) => node.remove());
 		document.body.appendChild(newElement);
 		// Не задавать fontSize/lineHeight на корне — ломает наследование Tailwind и сетку таблиц
 

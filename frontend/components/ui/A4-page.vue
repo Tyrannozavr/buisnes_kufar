@@ -5,7 +5,10 @@
 		class="a4-background"
 	>
 		<div class="a4-pages">
-			<div class="a4-page_container">
+			<div
+				class="a4-page_container"
+				:class="{ 'a4-page_container--order': activeTab === '0' }"
+			>
 				<div ref="liveDocumentRef" class="a4-page_document">
 					<slot />
 				</div>
@@ -175,6 +178,11 @@ const renderOverlay = (page: number, total: number) => `
 	box-sizing: border-box;
 	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 	overflow: hidden;
+}
+
+.a4-page_container--order {
+	margin: 12px;
+	padding: 2mm 6mm 6mm;
 }
 
 .a4-page_document {

@@ -5,6 +5,7 @@ import type { SupplyContractData } from "~/types/supplyContract"
 interface StateMap {
 	//Editor
 	saveState: boolean
+	openSaveChanges: number
 	isDisabled: boolean
 	clearState: boolean
 	removeDealState: boolean

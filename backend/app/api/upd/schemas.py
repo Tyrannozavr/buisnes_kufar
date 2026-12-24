@@ -99,11 +99,12 @@ class Scan(BaseModel):
 
 
 class UpdResponse(BaseModel):
-    document: Doc
-    defaults: Doc
+    document: Doc | None = None
+    defaults: Doc | None = None
     loading_addresses: list[str]
     receiving_addresses: list[str]
     officials: list[str]
     can_edit: bool
     scans: list[Scan]
     sent_at: datetime | None
+    warning: str | None = None

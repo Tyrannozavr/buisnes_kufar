@@ -9,6 +9,7 @@ from typing import Any
 from app.api.purchases.company_party_line import format_company_party_line, strip_leading_org_type
 from app.api.purchases.docx_plain_text import sanitize_supply_contract_docx_fields
 from app.api.purchases.schemas import DealResponse
+from app.api.purchases.utils.total_amount_word import format_total_amount_word
 
 
 def _docx_non_breaking_name(value: str | None) -> str:
@@ -277,6 +278,17 @@ def _apply_docx_money_formatting(data: dict[str, Any]) -> None:
 		for col in ("price", "quantity", "amount"):
 			if col in row:
 				row[col] = _fmt_money_us(row[col])
+
+
+def apply_order_docx_totals(data: dict[str, Any], total_amount_excl_vat: float | None) -> None:
+	"""Заявка не платёжный документ: итог и пропись — сумма строк без НДС."""
+	formatted = _fmt_money_us(0 if total_amount_excl_vat is None else total_amount_excl_vat)
+	data["total_amount"] = formatted
+	data["total"] = formatted
+	data["total_amount_excl_vat"] = formatted
+	word = format_total_amount_word(total_amount_excl_vat)
+	data["total_amount_word"] = word
+	data["total_word"] = word
 
 
 def _ensure_order_docx_signatures(data: dict[str, Any]) -> None:

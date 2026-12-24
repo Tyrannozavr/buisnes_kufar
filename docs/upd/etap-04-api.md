@@ -3,7 +3,7 @@
 База: `/api/v1/upd`. Нужна авторизация участника сделки; для перевозчика и экспедитора действует общий запрет. Чужая сделка или отсутствующий УПД — 404, запись от имени покупателя — 403.
 
 - `GET /currencies` — ОКВ: массив `{code, symbol, name}` (643, 840, 978, 156, 933).
-- `GET /{deal_id}` — состояние редактора. `deal_id` — бизнес-идентификатор, не `row_id`.
+- `GET /{deal_id}` — состояние редактора. `deal_id` — бизнес-идентификатор, не `row_id`. Если в заказе есть позиция без цены и бланк ещё не сохраняли, ответ 200 с `document: null` и `warning`. Запись УПД при этом уже может существовать. PUT, отправка и экспорт в этом случае — 409.
 - `PUT /{deal_id}` — весь `Doc` без обёртки. Для сброса отправить `defaults`, для частичного заполнения перед этим перенести поля диалога. Сохранение не отправляет уведомлений.
 - `POST /{deal_id}/send` без тела — опубликовать последнее сохранённое состояние либо исходный бланк и список сканов, отправить сообщение в чат компаний. Перед отправкой сохранить правки через PUT. В чат идёт уведомление, не файл. При отсутствии пользователя у покупателя — 409.
 - `POST /{deal_id}/scans` — multipart, поле `file`. PDF/JPEG/PNG, до 10 МиБ, до 30 файлов; проверяются расширение и сигнатура, не содержимое документа.
@@ -13,8 +13,8 @@
 GET редактора, PUT, отправка и загрузка возвращают одинаковый объект:
 
 ```text
-{document:Doc, defaults:Doc, loading_addresses:string[], receiving_addresses:string[],
- officials:string[], can_edit:boolean, scans:[{name,url}], sent_at:ISO datetime|null}
+{document:Doc|null, defaults:Doc|null, loading_addresses:string[], receiving_addresses:string[],
+ officials:string[], can_edit:boolean, scans:[{name,url}], sent_at:ISO datetime|null, warning:string|null}
 Doc = {number:string, date:YYYY-MM-DD, status:1|2, seller:Party, buyer:Party,
  shipper, consignee, currency, director, accountant, is_ip:boolean, ogrnip,
  contract, transport, transferred_by, responsible, items:Item[], subtotal, vat,

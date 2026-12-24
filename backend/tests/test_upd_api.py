@@ -51,6 +51,7 @@ async def upd(monkeypatch, tmp_path):
                     id=831127, version=version, buyer_order_number="111", seller_order_number="222",
                     seller_company_id=seller.company_id, buyer_company_id=buyer.company_id,
                     deal_type=OrderType.GOODS, seller_vat_rate=17, amount_with_vat_rate=True,
+                    bill_number="000222",
                     net_mass=5, gross_mass=7,
                     price_list_snapshot={"items": [{"article": "A", "price": 99, "excise": 2.01}]},
                     closing_documents=[{"type": "OTHER"}, {"type": "UPD", "number": str(version),
@@ -78,8 +79,28 @@ async def test_unpriced_order_requires_prices_before_upd(upd, async_client):
     orders[-1].order_items[0].price = None
     await db.commit()
     response = await async_client.get(url)
-    assert response.status_code == 409
-    assert "цены" in response.json()["detail"]
+    assert response.status_code == 200
+    data = response.json()
+    assert data["document"] is None and "цены" in data["warning"]
+    orders[-1].order_items[0].price = 10.01
+    await db.commit()
+    doc = (await async_client.get(url)).json()["document"]
+    orders[-1].order_items[0].price = None
+    await db.commit()
+    assert (await async_client.put(url, json=doc)).status_code == 409
+    assert (await async_client.get(url + "/export/docx")).status_code == 409
+    orders[-1].order_items[0].price = 10.01
+    await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_upd_without_bill_returns_warning(upd, async_client):
+    url, db, _, _, orders = upd
+    orders[-1].bill_number = None
+    await db.commit()
+    data = (await async_client.get(url)).json()
+    assert data["document"]["number"] == "000002"
+    assert data["warning"] == "Сначала оформите счёт."
 
 
 @pytest.mark.asyncio

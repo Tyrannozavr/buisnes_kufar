@@ -238,10 +238,11 @@ const alternativeLayout = () =>
 	route.path === '/profile/purchases' ||
 	route.path === '/profile/editor'
 
-/** Таблицы Продажи/Закупки: не упираться в container lg=1024, брать ширину max-w-7xl. */
+/** Продажи/Закупки/Редактор: не упираться в container lg=1024, брать ширину max-w-7xl. */
 const dealsTableLayout = () =>
 	route.path === '/profile/sales' ||
-	route.path === '/profile/purchases'
+	route.path === '/profile/purchases' ||
+	route.path === '/profile/editor'
 
 const FORBIDDEN_FOR_LOGISTICS = [
   '/profile/products',

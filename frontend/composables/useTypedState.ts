@@ -7,6 +7,7 @@ interface StateMap {
 	saveState: boolean
 	openSaveChanges: number
 	isDisabled: boolean
+	documentEditRequest: number
 	clearState: boolean
 	removeDealState: boolean
 	activeTab: "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7"

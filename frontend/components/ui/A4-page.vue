@@ -9,8 +9,9 @@
 				class="a4-page_container"
 				:class="{ 'a4-page_container--order': activeTab === '0' }"
 			>
-				<div ref="liveDocumentRef" class="a4-page_document">
+				<div ref="liveDocumentRef" class="a4-page_document relative">
 					<slot />
+					<DocumentEditOverlay />
 				</div>
 			</div>
 		</div>
@@ -23,7 +24,7 @@
 
 		<div class="a4-background">
 			<div class="a4-pages">
-				<div ref="previewDocumentRef" class="a4-page_document">
+				<div ref="previewDocumentRef" class="a4-page_document relative">
 					<vue-document-editor 
 						v-model:content="htmlContent" 
 						:editable="false" 
@@ -31,6 +32,7 @@
 						:overlay="coverLetterCheck && activeTab === '2' ? renderOverlay : undefined"
 						:page_margins="'15mm 10mm 15mm 20mm'"
 					/>
+					<DocumentEditOverlay />
 				</div>
 
 			</div>
@@ -42,6 +44,7 @@
 //Пришел к выводу, что наиболее оптимальный вариант - это использовать vue-document-editor для разделения страниц только длинных компонентов без сложной логики
 //Первые два компонента иммитируют страницу а4, только не по высоте (будут всегда одностраничными)
 import VueDocumentEditor from "vue-document-editor"
+import DocumentEditOverlay from "~/components/ui/DocumentEditOverlay.vue"
 import { Editor } from "~/constants/keys"
 import { TemplateElement } from "~/constants/keys"
 import { usePdfGenerator } from "~/composables/usePdfGenerator"

@@ -11,12 +11,9 @@ const props = defineProps<{ docType: StrictExpeditionDocType }>()
 const {
 	documentId,
 	payload,
-	loading,
 	saving,
 	dialogOpen,
 	currentDeal,
-	fillFromLk,
-	openDialog,
 	applyDialog,
 	setClientFromRole,
 	listBuyerReceivingAddresses,
@@ -37,45 +34,11 @@ watch(clientRole, (role) => {
 	setClientFromRole(role)
 })
 
-const fillDisabled = computed(() => {
-	if (!documentId.value) return 'Документ не выбран'
-	if (loading.value) return 'Идёт загрузка…'
-	return ''
-})
 </script>
 
 <template>
 	<div class="flex flex-col gap-3">
 		<p class="text-sm font-semibold text-center">{{ title }}</p>
-		<p class="text-xs text-neutral-500 text-center">
-			«Редактировать» или кнопка ниже — форма полей бланка
-		</p>
-
-		<UTooltip :text="fillDisabled" :disabled="!fillDisabled">
-			<span class="block w-full" :class="{ 'cursor-not-allowed': fillDisabled }">
-				<UButton
-					label="Заполнить данными"
-					icon="i-lucide-database"
-					color="primary"
-					variant="soft"
-					class="w-full justify-center"
-					:disabled="Boolean(fillDisabled)"
-					:loading="loading"
-					@click="fillFromLk"
-				/>
-			</span>
-		</UTooltip>
-
-		<UButton
-			label="Редактировать данные документа"
-			icon="i-lucide-form"
-			color="neutral"
-			variant="subtle"
-			class="w-full justify-center"
-			:disabled="!documentId"
-			@click="openDialog"
-		/>
-
 		<p v-if="saving" class="text-xs text-neutral-500 text-center">Сохранение…</p>
 
 		<UModal v-model:open="dialogOpen" :title="`Данные: ${title}`">

@@ -43,14 +43,15 @@ export interface UpdDoc extends Amounts {
 }
 
 export interface UpdResponse {
-	document: UpdDoc
-	defaults: UpdDoc
+	document: UpdDoc | null
+	defaults: UpdDoc | null
 	loading_addresses: string[]
 	receiving_addresses: string[]
 	officials: string[]
 	can_edit: boolean
 	scans: { name: string, url: string }[]
 	sent_at: string | null
+	warning?: string | null
 }
 
 export const currencies = [
@@ -85,6 +86,7 @@ export function applyDialog(doc: UpdDoc, fields: DialogData): UpdDoc {
 }
 
 export function refill({ defaults, document }: UpdResponse): UpdDoc {
+	if (!defaults || !document) throw new Error('Бланк УПД ещё не заполнен')
 	return { ...defaults, ...dialogData(document), overrides: {} }
 }
 

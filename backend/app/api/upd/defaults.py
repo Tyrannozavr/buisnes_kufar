@@ -58,6 +58,30 @@ async def transport(db: AsyncSession, order: Order) -> str:
     return "; ".join(parts)
 
 
+UNPRICED_UPD = "Сначала заполните цены всех позиций заказа."
+NO_BILL_UPD = "Сначала оформите счёт."
+UNPRICED_AND_NO_BILL_UPD = "Сначала заполните цены всех позиций заказа и оформите счёт."
+
+
+def missing_prices(order: Order) -> bool:
+    return any(item.price is None for item in order.order_items)
+
+
+def missing_bill(order: Order) -> bool:
+    return not (order.bill_number or "").strip()
+
+
+def upd_warning(order: Order) -> str | None:
+    prices, bill = missing_prices(order), missing_bill(order)
+    if prices and bill:
+        return UNPRICED_AND_NO_BILL_UPD
+    if prices:
+        return UNPRICED_UPD
+    if bill:
+        return NO_BILL_UPD
+    return None
+
+
 def invoice_rate(order: Order) -> int:
     if not order.amount_with_vat_rate:
         return 0
@@ -74,7 +98,7 @@ async def invoice_items(db: AsyncSession, order: Order) -> list[Item]:
     rows = []
     for line in sorted(order.order_items, key=lambda i: (i.position, i.id)):
         if line.price is None:
-            raise HTTPException(409, "Сначала заполните цены всех позиций заказа и оформите счёт.")
+            raise HTTPException(409, UNPRICED_UPD)
         price = prices.match(line.product_id, line.product_article, line.product_name) or {}
         quantity = Decimal(str(line.quantity)).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
         unit = line.unit_of_measurement
@@ -88,12 +112,18 @@ async def invoice_items(db: AsyncSession, order: Order) -> list[Item]:
     return rows
 
 
+def saved_document(entry: dict, seller_view: bool) -> dict | None:
+    payload = entry.get("payload") or {}
+    visible = payload if seller_view else payload.get("sent", {})
+    return visible.get("document")
+
+
 async def build_response(db: AsyncSession, order: Order, entry: dict, seller_view: bool) -> UpdResponse:
     payload = entry.get("payload") or {}
     visible = payload if seller_view else payload.get("sent", {})
     saved = visible.get("document")
     # Смена прайса не должна блокировать чтение уже сохранённого бланка.
-    if saved and (not seller_view or any(i.price is None for i in order.order_items)):
+    if saved and (not seller_view or missing_prices(order)):
         items = Doc.model_validate(saved).items
     else:
         items = await invoice_items(db, order)
@@ -125,4 +155,5 @@ async def build_response(db: AsyncSession, order: Order, entry: dict, seller_vie
         scans=[{"name": scan["name"], "url": f"/api/v1/upd/{order.id}/scans/{scan['id']}"}
                for scan in visible.get("scans", [])],
         sent_at=payload.get("sent_at"),
+        warning=upd_warning(order),
     )

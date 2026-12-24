@@ -15,7 +15,6 @@ const {
 	isDisabled,
 	loading,
 	saving,
-	fillFromLk,
 	refreshCargoTable,
 	applyDefaultExtraTerms,
 	bumpSlot,
@@ -24,12 +23,6 @@ const {
 const router = useRouter()
 const templateEditorOpen = ref(false)
 const editor = shallowRef<TiptapEditor | null>(null)
-
-const fillDisabledReason = computed(() => {
-	if (!documentId.value) return 'Договор-заявка не выбран'
-	if (loading.value) return 'Идёт загрузка…'
-	return ''
-})
 
 const termsDisabledReason = computed(() => {
 	if (!documentId.value) return 'Договор-заявка не выбран'
@@ -106,21 +99,6 @@ const openShipments = () => {
 <template>
 	<div class="flex flex-col gap-3">
 		<p class="text-sm font-semibold text-center">Договор-заявка</p>
-
-		<UTooltip :text="fillDisabledReason" :disabled="!fillDisabledReason">
-			<span class="block w-full" :class="{ 'cursor-not-allowed': fillDisabledReason }">
-				<UButton
-					label="Заполнить данными"
-					icon="i-lucide-database"
-					color="primary"
-					variant="soft"
-					class="w-full justify-center"
-					:disabled="Boolean(fillDisabledReason)"
-					:loading="loading"
-					@click="fillFromLk"
-				/>
-			</span>
-		</UTooltip>
 
 		<UButton
 			label="Обновить таблицу перевозки"

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from app.api.purchases.deal_docx_context import (
+	apply_order_docx_totals,
 	_enrich_supply_contract_docx,
 	_ensure_order_docx_signatures,
 	_enrich_bill_payment_docx,
@@ -56,6 +57,22 @@ def test_sanitize_supply_contract_docx_fields() -> None:
 	sanitize_supply_contract_docx_fields(data)
 	assert data["supply_contract"]["supply_contract_text"] == "Условие 1\nУсловие 2"
 	assert data["supply_contract"]["specification_text"] == "Спец"
+
+
+def test_apply_order_docx_totals_uses_table_sum_without_vat() -> None:
+	data = {
+		"total_amount": "54.00",
+		"total_amount_excl_vat": "45.00",
+		"total": "54.00",
+		"total_amount_word": "пятьдесят четыре рубля",
+		"total_word": "пятьдесят четыре рубля",
+	}
+	apply_order_docx_totals(data, 45.0)
+	assert data["total_amount"] == "45.00"
+	assert data["total"] == "45.00"
+	assert data["total_amount_excl_vat"] == "45.00"
+	assert "сорок пять" in data["total_word"].lower()
+	assert data["total_amount_word"] == data["total_word"]
 
 
 def test_order_docx_manager_falls_back_to_seller_owner_name() -> None:

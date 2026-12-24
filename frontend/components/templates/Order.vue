@@ -4,6 +4,7 @@ import { useDeals } from '~/composables/useDeals';
 import type { Deal } from '~/types/dealState';
 import { orderAmountWords } from '~/stores/deals'
 import { lineAmount, orderTotal } from '~/utils/orderPricing'
+import { priceDisclaimer } from '~/utils/catalogPrice'
 import { Editor, TemplateElement } from '~/constants/keys';
 import { normalizeDate, normalizePrice } from '~/utils/normalize';
 import { useRoute } from 'vue-router';
@@ -81,8 +82,7 @@ const orderData: Ref<OrderData> = ref({
 	products,
 })
 
-const total = computed(() => orderTotal(orderData.value.products,
-	deal.value?.amountWithVatRate ? deal.value.seller.vatRate : 0))
+const total = computed(() => orderTotal(orderData.value.products))
 const totalWords = computed(() => orderAmountWords(total.value))
 
 watch(applied, selection => {
@@ -224,22 +224,6 @@ const addProduct = () => {
 
 const requestSaveChanges = () => {
 	openSaveChanges.value++
-}
-
-const documentEditHint = ref(false)
-
-watch(isDisabled, (disabled) => {
-	if (!disabled) documentEditHint.value = false
-})
-
-const revealDocumentEdit = () => {
-	if (!isDisabled.value) return
-	documentEditHint.value = true
-}
-
-const enterEditFromDocument = () => {
-	documentEditHint.value = false
-	isDisabled.value = false
 }
 
 const focusCellField = (event: MouseEvent) => {
@@ -528,9 +512,10 @@ onMounted(() => {
 			:class="{ 'order-change-modified-inline': orderChangeDiff?.total_amount_changed }"
 		>
 			<span>Всего наименований: {{ orderData.products.length }}</span>
-			<span v-if="total != null">, на сумму: {{ normalizePrice(total) }} р.</span>
+			<span v-if="total != null">, на сумму: {{ normalizePrice(total) }} р.*</span>
 		</p>
 		<p><span class="underline underline-offset-4">{{ totalWords }}</span></p>
+		<p class="order-price-disclaimer">{{ priceDisclaimer }}</p>
 		<br />
 
 		<div class="order-signs">
@@ -560,30 +545,6 @@ onMounted(() => {
 				color="primary"
 				class="w-full justify-center"
 				@click="requestSaveChanges"
-			/>
-		</div>
-
-		<button
-			v-if="isDisabled && !documentEditHint"
-			type="button"
-			class="absolute inset-0 z-10 cursor-pointer bg-transparent print:hidden"
-			data-no-print
-			aria-label="Редактировать заказ"
-			@click="revealDocumentEdit"
-		/>
-		<div
-			v-if="isDisabled && documentEditHint"
-			class="absolute inset-0 z-10 flex items-center justify-center bg-black/50 print:hidden"
-			data-no-print
-			@click.stop="documentEditHint = false"
-		>
-			<UButton
-				label="Редактировать"
-				icon="i-lucide-file-pen"
-				color="primary"
-				size="lg"
-				class="shadow-lg"
-				@click.stop="enterEditFromDocument"
 			/>
 		</div>
 
@@ -742,6 +703,13 @@ textarea {
 	margin: 0;
 	border: none;
 	background: transparent;
+}
+
+.order-price-disclaimer {
+	margin-top: 6px;
+	font-size: 12px;
+	line-height: 1.4;
+	color: #6b7280;
 }
 
 .order-change-modified,

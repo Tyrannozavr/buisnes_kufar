@@ -35,7 +35,7 @@
 		</nav>
 
 		<div class="flex gap-3">
-			<div :class="{ 'min-w-0 w-full': activeTab === '3' }">
+			<div class="min-w-0 flex-1 overflow-x-auto">
 				<template v-if="activeTab === '0'">
 					<div id="order">
 						<A4Page>
@@ -80,12 +80,6 @@
 				</template>
 
 				<section v-if="activeTab === '3'" id="closingDocuments" class="space-y-4">
-					<nav class="flex flex-wrap gap-2 print:hidden" aria-label="Закрывающие документы">
-						<UButton v-for="doc in closingDocs" :key="doc.type"
-							:to="closingLocation(dealId, isBuyerRole ? 'buyer' : 'seller', doc.type)"
-							:variant="selectedClosing?.type === doc.type ? 'solid' : 'subtle'"
-							:label="closingTitles[doc.type]" />
-					</nav>
 					<p v-if="!selectedClosing" class="text-muted">Закрывающий документ ещё не создан.</p>
 					<UpdEditor v-else-if="selectedClosing.type === 'UPD'"
 						:key="`${dealId}:${selectedClosing.number}`" :deal-id="dealId" />
@@ -152,7 +146,7 @@
 				</template>
 			</div>
 
-			<div v-if="showEditorMenu" class="w-92 justify-end">
+			<div v-if="showEditorMenu" class="w-92 shrink-0 justify-end">
 				<EditorMenu/>
 			</div>
 		</div>
@@ -172,7 +166,7 @@ import ExpeditionContract from '~/components/templates/ExpeditionContract/Expedi
 import StrictExpeditionBlank from '~/components/templates/StrictExpedition/StrictExpeditionBlank.vue'
 import Order from '~/components/templates/Order.vue'
 import UpdEditor from '~/components/upd/UpdEditor.vue'
-import { closingEntries, closingLocation, closingTitles } from '~/utils/closingDocuments'
+import { closingEntries } from '~/utils/closingDocuments'
 import EditorMenu from '~/components/EditorMenu/index.vue'
 import CreateBillFromSalesDialogs from '~/components/EditorMenu/CreateBillFromSalesDialogs.vue'
 import { Editor } from '~/constants/keys'
@@ -229,7 +223,7 @@ if (import.meta.client) {
 const isDisabled = useTypedState(Editor.IS_DISABLED, () => ref(true))
 const loadDealTrigger = useTypedState(Editor.LOAD_DEAL_TRIGGER, () => ref(0))
 useTypedState(Editor.OPEN_SAVE_CHANGES, () => ref(0))
-const { ensureDealLoaded, findDeal } = useDeals()
+const { ensureDealLoaded, findDeal, refreshDealFromServer } = useDeals()
 const documentContext = useDocumentContextStore()
 const { startCreateBillByDealId, isBusy: isCreateBillBusy } = useCreateBillFromSales()
 
@@ -312,7 +306,7 @@ const hasBill = computed(() =>
 /** Пустая вкладка «Счет» без меню — только кнопка создания. Вкладка «Договор» (§2) — с меню. */
 const showEditorMenu = computed(() => {
 	if (activeTab.value === '1' && !hasBill.value) return false
-	if (['3', '4', '6', '7'].includes(activeTab.value)) return false
+	if (activeTab.value === '3') return selectedClosing.value?.type === 'UPD'
 	return true
 })
 
@@ -456,6 +450,15 @@ watch(
 	async (tab: EditorTabId) => {
 		if (!tabRouteSyncEnabled.value) return
 		await writeTabToRoute(tab)
+	},
+)
+
+watch(
+	() => activeTab.value,
+	async (tab: EditorTabId) => {
+		if (tab !== '3' || !dealId.value) return
+		await refreshDealFromServer(dealId.value)
+		loadDealTrigger.value++
 	},
 )
 </script>

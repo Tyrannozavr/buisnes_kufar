@@ -15,6 +15,8 @@ export const enum Editor {
 	/** Инкремент открывает диалог сохранения из формы документа */
 	OPEN_SAVE_CHANGES = 'openSaveChanges',
 	IS_DISABLED = 'isDisabled',
+	/** Инкремент с плашки на бланке — то же действие, что кнопка «Редактировать» в меню */
+	DOCUMENT_EDIT_REQUEST = 'documentEditRequest',
 	CLEAR_STATE = 'clearState',
 	REMOVE_DEAL = 'removeDealState',
 	ACTIVE_TAB = 'activeTab',

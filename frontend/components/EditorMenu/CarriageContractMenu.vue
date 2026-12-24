@@ -16,11 +16,9 @@ const {
 	customerDetailsCheck,
 	carrierDetailsCheck,
 	isDisabled,
-	loading,
 	saving,
 	dealId,
 	currentDeal,
-	fillFromLk,
 	applyDefaultBody,
 	bumpSlot,
 } = useCarriageContractBlank()
@@ -64,13 +62,6 @@ const openApplication = (app: { id: number }) => {
 		hash: '#contract',
 	})
 }
-
-const fillFromLkDisabledReason = computed(() => {
-	if (!documentId.value) return 'Документ перевозки не выбран'
-	if (isDisabled.value) return 'Сначала нажмите «Редактировать»'
-	if (loading.value) return 'Идёт загрузка…'
-	return ''
-})
 
 const templateEditorDisabledReason = computed(() => {
 	if (!documentId.value) return 'Документ перевозки не выбран'
@@ -160,27 +151,6 @@ const resetToDefaultTemplate = () => {
 		>
 			Заявок к договору пока нет — создайте в колонке «Договор перевозки»
 		</p>
-
-		<UTooltip
-			:text="fillFromLkDisabledReason"
-			:disabled="!fillFromLkDisabledReason"
-		>
-			<span
-				class="block w-full"
-				:class="{ 'cursor-not-allowed': fillFromLkDisabledReason }"
-			>
-				<UButton
-					label="Заполнить данными"
-					icon="i-lucide-database"
-					color="primary"
-					variant="soft"
-					class="w-full justify-center pointer-events-auto"
-					:disabled="Boolean(fillFromLkDisabledReason)"
-					:loading="loading"
-					@click="fillFromLk"
-				/>
-			</span>
-		</UTooltip>
 
 		<UTooltip
 			:text="templateEditorDisabledReason"

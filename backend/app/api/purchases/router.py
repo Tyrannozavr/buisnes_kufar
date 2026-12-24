@@ -46,7 +46,7 @@ from app.api.purchases.schemas import (
 from app.api.purchases.schemas import DealStatus
 from app.api.purchases.schemas.document_context import DocumentContextResponse
 from app.api.purchases.services.document_context import DocumentContextService
-from app.api.purchases.deal_docx_context import build_deal_docx_context
+from app.api.purchases.deal_docx_context import apply_order_docx_totals, build_deal_docx_context
 from app.api.purchases.services.docx_template_service import (
 	BILL_CONTRACT_DOCX_FILENAME,
 	BILL_DOCX_FILENAME,
@@ -872,6 +872,8 @@ async def _serve_deal_docx(
 	if not deal:
 		raise HTTPException(status_code=404, detail="Deal not found")
 	context = build_deal_docx_context(deal)
+	if template_filename == ORDER_DOCX_FILENAME:
+		apply_order_docx_totals(context, deal.total_amount_excl_vat)
 	template_path = resolve_docx_template_path(template_filename)
 	try:
 		content = await asyncio.to_thread(render_docx_bytes, template_path, context)
@@ -1033,6 +1035,8 @@ async def _serve_deal_pdf(
 			detail="PDF conversion is not configured (set GOTENBERG_URL)",
 		)
 	context = build_deal_docx_context(deal)
+	if template_filename == ORDER_DOCX_FILENAME:
+		apply_order_docx_totals(context, deal.total_amount_excl_vat)
 	template_path = resolve_docx_template_path(template_filename)
 	try:
 		docx_bytes = await asyncio.to_thread(render_docx_bytes, template_path, context)

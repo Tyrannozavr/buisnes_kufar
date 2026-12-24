@@ -18,7 +18,7 @@ from app.api.purchases.models import Order
 from app.db.dependencies import async_db_dep
 
 from . import scans
-from .defaults import build_response, invoice_rate
+from .defaults import UNPRICED_UPD, build_response, invoice_rate, missing_prices, saved_document, upd_warning
 from .schemas import CURRENCIES, Doc, UpdResponse
 
 router = APIRouter()
@@ -75,13 +75,22 @@ async def currencies(user: Actor):
 
 @router.get("/{deal_id}")
 async def get_upd(deal_id: int, db: async_db_dep, user: Actor) -> UpdResponse:
-    return await build_response(db, *await load(db, deal_id, user))
+    order, entry, seller = await load(db, deal_id, user)
+    # Создание записи УПД не требует цен. Бланк без цен не собираем, редактор показывает предупреждение.
+    if missing_prices(order) and not saved_document(entry, seller):
+        return UpdResponse(
+            loading_addresses=[], receiving_addresses=[], officials=[],
+            can_edit=seller, scans=[], sent_at=None, warning=upd_warning(order),
+        )
+    return await build_response(db, order, entry, seller)
 
 
 @router.put("/{deal_id}")
 async def save_upd(deal_id: int, document: Doc, db: async_db_dep, user: Actor) -> UpdResponse:
     order, entry, _ = await load(db, deal_id, user, write=True, lock=True)
     response = await build_response(db, order, entry, True)
+    if not response.defaults:
+        raise HTTPException(409, UNPRICED_UPD)
     check_invoice(order, document, response.defaults)
     update(order, entry, document=document.model_dump(mode="json"))
     response.document = document
@@ -106,6 +115,8 @@ async def send_upd(deal_id: int, db: async_db_dep, user: Actor) -> UpdResponse:
         raise HTTPException(409, "Документ изменён. Обновите страницу")
     response = await build_response(db, order, entry, True)
     document = response.document
+    if not document or not response.defaults:
+        raise HTTPException(409, UNPRICED_UPD)
     check_invoice(order, document, response.defaults)
     response.sent_at = datetime.now(timezone.utc)
     snapshot = document.model_dump(mode="json")
@@ -148,6 +159,8 @@ async def get_scan(deal_id: int, scan_id: UUID, db: async_db_dep, user: Actor):
 @router.get("/{deal_id}/export/{fmt}")
 async def export(deal_id: int, fmt: Literal["pdf", "docx"], db: async_db_dep, user: Actor):
     response = await get_upd(deal_id, db, user)
+    if not response.document:
+        raise HTTPException(409, response.warning or UNPRICED_UPD)
     from app.api.upd.export import export_upd
 
     return await export_upd(response.document.model_dump(mode="json"), fmt)

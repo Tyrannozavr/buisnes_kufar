@@ -1,7 +1,13 @@
 <template>
 	<div>
 		<UCard variant="subtle" class="top-26">
-			<div class="flex flex-col gap-5">
+			<p
+				v-if="activeTab === '4' || activeTab === '6' || activeTab === '7'"
+				class="text-center text-sm text-neutral-500"
+			>
+				Раздел в разработке.
+			</p>
+			<div v-else class="flex flex-col gap-5">
 			<div v-if="canRespondToChanges" class="flex flex-col justify-between gap-5">
 				<p class="text-sm text-neutral-500 text-center px-1">
 					Слева — предложенная версия. Изменения в <strong>заказе</strong> (позиции, сумма, комментарий)
@@ -58,7 +64,7 @@
 			</div>
 
 			<div v-else class="flex flex-col justify-between gap-5">
-				<InsertButtons v-if="!isHiddenForBuyer && activeTab !== '5'" />
+				<InsertButtons v-if="!isHiddenForBuyer" />
 
 				<div v-if="!isHiddenForBuyer && isDisabled" class="flex flex-col gap-2">
 					<UTooltip
@@ -89,7 +95,7 @@
 						size="xl"
 						color="primary"
 						class="w-full justify-center"
-						@click="modalIsOpenSaveChanges = true"
+						@click="requestSaveChanges"
 					/>
 					<UButton
 						label="Отменить изменения"
@@ -98,7 +104,7 @@
 						color="neutral"
 						variant="subtle"
 						:disabled="isDisabled"
-						@click="editButton()"
+						@click="cancelDocumentEdit()"
 					/>
 				</div>
 
@@ -114,6 +120,10 @@
 
 				<div v-if="activeTab === '2' && !isHiddenForBuyer">
 					<SupplyContractMenu />
+				</div>
+
+				<div v-if="activeTab === '3'">
+					<UpdMenu section="actions" />
 				</div>
 
 				<div v-if="activeTab === '5' && !isHiddenForBuyer">
@@ -249,7 +259,7 @@
 					</UTooltip>
 				</div>
 
-				<div v-if="!isHiddenForBuyer" class="flex flex-col gap-2">
+				<div v-if="!isHiddenForBuyer && activeTab !== '3'" class="flex flex-col gap-2">
 					<div class="flex gap-2">
 						<UButton
 							label="Удалить данные"
@@ -306,6 +316,7 @@
 				:read-only="isBuyerRole || canRespondToChanges"
 				:edit-enabled="true"
 			/>
+			<UpdMenu v-if="activeTab === '3'" section="scans" />
 
 			<p
 				v-if="pendingReviewHint && !canRespondToChanges"
@@ -345,6 +356,7 @@ import OrderPricePicker from "./OrderPricePicker.vue"
 import OrderMenu from "./OrderMenu.vue"
 import BillMenu from "./BillMenu.vue"
 import DealDocumentScans from "./DealDocumentScans.vue"
+import UpdMenu from "./UpdMenu.vue"
 import { useCarriageContractBlank } from "~/composables/useCarriageContractBlank"
 import { useCarriageApplicationBlank } from "~/composables/useCarriageApplicationBlank"
 import { useCarriageOrderBlank } from "~/composables/useCarriageOrderBlank"
@@ -388,6 +400,12 @@ const isDisabled = useTypedState(Editor.IS_DISABLED, () => ref(true))
 const billType = useTypedState(Editor.BILL_TYPE)
 const loadDealTrigger = useTypedState(Editor.LOAD_DEAL_TRIGGER, () => ref(0))
 const openSaveChanges = useTypedState(Editor.OPEN_SAVE_CHANGES, () => ref(0))
+const documentEditRequest = useTypedState(Editor.DOCUMENT_EDIT_REQUEST, () => ref(0))
+const {
+	save: saveUpd,
+	revert: revertUpd,
+	exportFile: exportUpdFile,
+} = useUpdBlank()
 const orderChangeDiff = useTypedState(Editor.ORDER_CHANGE_DIFF, () => ref(null))
 const { createNewDealVersion, refreshDealFromServer, findDeal } = useDeals()
 const currentDeal = computed(() => findDeal(Number(route.query.dealId)))
@@ -561,6 +579,10 @@ const handleDownloadCurrentDocx = async (tab: string): Promise<void> => {
 		if (tab === "2") {
 			if (!(await persistDealBeforeExport())) return
 			await downloadDealGeneratedDocx(dealId, "supply-contract")
+			return
+		}
+		if (tab === "3") {
+			await exportUpdFile("docx")
 		}
 	} catch (e) {
 		console.error(e)
@@ -611,6 +633,10 @@ const handleDownloadCurrentPdf = async (tab: string): Promise<void> => {
 		if (tab === "2") {
 			if (!(await persistDealBeforeExport())) return
 			await downloadDealGeneratedPdf(dealId, "supply-contract")
+			return
+		}
+		if (tab === "3") {
+			await exportUpdFile("pdf")
 		}
 	} catch (e) {
 		console.error(e)
@@ -630,6 +656,7 @@ const resolvePrintRoot = (tab: string): HTMLElement | null => {
 	if (tab === "0") return orderElement.value
 	if (tab === "1") return billElement.value
 	if (tab === "2") return supplyContractPreviewElement.value
+	if (tab === "3") return document.getElementById("closingDocuments") as HTMLElement | null
 	if (tab === "5") {
 		// Живой бланк §2 / §3 / §4 — не через useState(HTMLElement), а напрямую из DOM
 		return (
@@ -647,6 +674,10 @@ const resolvePrintRoot = (tab: string): HTMLElement | null => {
 }
 
 const printCurrentDocument = (tab: string) => {
+	if (tab === "3") {
+		void exportUpdFile("print")
+		return
+	}
 	const root = resolvePrintRoot(String(tab ?? ""))
 	if (!root) {
 		useToast().add({
@@ -707,6 +738,26 @@ const editButton = () => {
 	}
 	isDisabled.value = !isDisabled.value
 }
+
+const cancelDocumentEdit = () => {
+	if (activeTab.value === "3") {
+		revertUpd()
+		return
+	}
+	editButton()
+}
+
+const requestSaveChanges = () => {
+	if (activeTab.value === "3") {
+		void saveUpd()
+		return
+	}
+	modalIsOpenSaveChanges.value = true
+}
+
+watch(documentEditRequest, (next, prev) => {
+	if (next > (prev ?? 0)) editButton()
+})
 
 //Button clearForm
 const { applyClearState } = useClearState()

@@ -12,6 +12,9 @@ RUN npm ci --omit=dev && npm cache clean --force
 # Копируем остальные файлы
 COPY . .
 
+# pdf.js worker для предпросмотра УПД: файл из пакета, не коммитим бинарник
+RUN cp node_modules/pdfjs-dist/build/pdf.worker.min.mjs public/pdf.worker.min.mjs
+
 # Сборка проекта
 ENV NUXT_UI_FONTS=false
 RUN npm run build

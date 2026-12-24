@@ -38,7 +38,8 @@
 
 		<div class="flex gap-2" :class="documentFullscreen ? 'min-h-0 flex-1' : ''">
 			<div
-				class="min-w-0 flex-1 overflow-x-auto"
+				ref="editorDocPane"
+				class="editor-doc-pane min-w-0 flex-1 overflow-x-auto"
 				:class="documentFullscreen ? 'overflow-auto' : ''"
 			>
 				<div
@@ -359,6 +360,39 @@ const showEditorMenu = computed(() => {
 
 const editorMenuCollapsed = ref(false)
 const menuCollapsedBeforeFullscreen = ref(false)
+const editorDocPane = ref<HTMLElement>()
+let editorFitObserver: ResizeObserver | undefined
+let editorFitMutations: MutationObserver | undefined
+
+const updateEditorFit = () => {
+	const pane = editorDocPane.value
+	if (!pane) return
+	const page = pane.querySelector('.upd-paper, .a4-page_container, .editor > .content > .page') as HTMLElement | null
+	if (!page) {
+		pane.style.setProperty('--editor-fit', '1')
+		return
+	}
+	const previous = page.style.zoom
+	page.style.zoom = '1'
+	pane.style.setProperty('--editor-fit', '1')
+	const contentWidth = Math.max(pane.scrollWidth, page.getBoundingClientRect().width, 1)
+	page.style.zoom = previous
+	const next = Math.min(1, Math.max(0.4, pane.clientWidth / contentWidth))
+	pane.style.setProperty('--editor-fit', String(Number(next.toFixed(3))))
+}
+
+const startEditorFit = () => {
+	editorFitObserver?.disconnect()
+	editorFitMutations?.disconnect()
+	if (!editorDocPane.value || typeof ResizeObserver === 'undefined') return
+	editorFitObserver = new ResizeObserver(() => updateEditorFit())
+	editorFitObserver.observe(editorDocPane.value)
+	if (typeof MutationObserver !== 'undefined') {
+		editorFitMutations = new MutationObserver(() => updateEditorFit())
+		editorFitMutations.observe(editorDocPane.value, { childList: true, subtree: true })
+	}
+	updateEditorFit()
+}
 const toggleEditorMenu = () => {
 	editorMenuCollapsed.value = !editorMenuCollapsed.value
 }
@@ -510,7 +544,22 @@ onMounted(async () => {
 	tabRouteSyncEnabled.value = true
 	editorMenuCollapsed.value = false
 	await writeTabToRoute(currentTabId())
+	await nextTick()
+	startEditorFit()
 })
+
+onBeforeUnmount(() => {
+	editorFitObserver?.disconnect()
+	editorFitMutations?.disconnect()
+})
+
+watch(
+	[() => activeTab.value, () => editorMenuCollapsed.value, () => documentFullscreen.value, isEditorReady],
+	async () => {
+		await nextTick()
+		startEditorFit()
+	},
+)
 
 watch(
 	() => activeTab.value,

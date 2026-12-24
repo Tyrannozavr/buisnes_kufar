@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useDocumentsApi } from "~/api/documents"
+import PdfBlobPreview from "~/components/ui/PdfBlobPreview.vue"
 
 const props = defineProps<{
 	isModalOpen: boolean
@@ -133,7 +134,7 @@ onUnmounted(() => {
 				v-else-if="blobUrl && isPdfType"
 				class="h-[80vh] min-h-0 overflow-hidden flex flex-col"
 			>
-				<iframe :src="blobUrl" class="w-full flex-1 min-h-0 border-0" />
+				<PdfBlobPreview :src="blobUrl" class="h-full" />
 			</div>
 			<div v-else-if="blobUrl && isImageType" class="flex justify-center p-4">
 				<img :src="blobUrl" :alt="name" class="max-h-[80vh] object-contain" />

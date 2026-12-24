@@ -1,4 +1,5 @@
 import sys
+from datetime import datetime
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -12,7 +13,7 @@ from app.api.company.models.company import Company
 from app.api.company.models.fill_address import CompanyFillAddress
 from app.api.company.models.official import CompanyOfficial
 from app.api.messages.models.message import Message
-from app.api.purchases.models import Order, OrderItem, OrderType, UnitOfMeasurement
+from app.api.purchases.models import Order, OrderItem, OrderType, SupplyContract, UnitOfMeasurement
 from app.api.upd import scans
 from app.db import base
 from app.db.dependencies import get_async_db
@@ -204,3 +205,19 @@ async def test_send_and_scans(upd, async_client):
     assert not replaced["scans"] and replaced["sent_at"] is None
     assert replaced["document"]["status"] == 2 and replaced["document"]["vat"] == 0
     assert (await async_client.get(scan["url"])).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_upd_uses_pair_supply_contract_shown_in_sales(upd, async_client):
+    url, db, _, users, orders = upd
+    seller, buyer = users[0], users[1]
+    db.add(SupplyContract(
+        number="00008",
+        date=datetime(2026, 12, 24),
+        seller_company_id=seller.company_id,
+        buyer_company_id=buyer.company_id,
+    ))
+    await db.commit()
+    assert orders[-1].supply_contract_id is None
+    doc = (await async_client.get(url)).json()["document"]
+    assert doc["contract"] == "Договор поставки №00008 от 24.12.2026"

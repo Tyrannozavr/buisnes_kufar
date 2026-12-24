@@ -2,7 +2,8 @@ import type { Component, VNode } from 'vue'
 import { h } from 'vue'
 
 export const TZ15_CREATE_DOC_LABEL = 'Создать документ'
-export const TZ15_TABLE_LINK_CLASS = 'text-sky-500 cursor-pointer text-left'
+export const TZ15_TABLE_LINK_CLASS = 'text-primary-800 hover:text-primary-900 hover:underline underline-offset-2 cursor-pointer text-left text-sm font-medium'
+export const TZ15_TABLE_ACTION_CLASS = 'deals-table-action'
 
 type ExtraLine = {
 	label: string
@@ -23,6 +24,19 @@ type RenderTz15DocCellOptions = {
 	createLabel?: string
 	extraLines?: ExtraLine[]
 }
+
+const DOC_LINK_UI = {
+	base: 'items-start cursor-pointer h-auto py-0.5 px-0 max-w-full text-sm',
+	label: 'deals-table-link-label hover:underline underline-offset-2 whitespace-normal text-left leading-snug',
+}
+
+const DOC_ACTION_UI = {
+	base: 'items-center justify-center cursor-pointer h-auto py-1 px-2 max-w-full text-xs whitespace-nowrap',
+	label: 'deals-table-link-label whitespace-nowrap text-center leading-snug',
+}
+
+const isActionLine = (line: ExtraLine) =>
+	line.tone === 'muted' || /^(Создать|Найти)\b/.test(line.label.trim())
 
 /** Ячейка документа ТЗ_15: существующий документ + «Создать документ» (§8.2). */
 export function renderTz15DocCell(options: RenderTz15DocCellOptions): VNode {
@@ -46,20 +60,36 @@ export function renderTz15DocCell(options: RenderTz15DocCellOptions): VNode {
 			: []
 
 	for (const line of extraLines) {
+		if (isActionLine(line)) {
+			children.push(
+				h(
+					UButton,
+					{
+						color: 'neutral',
+						variant: 'outline',
+						size: 'xs',
+						label: line.label,
+						title: line.label,
+						class: `${TZ15_TABLE_ACTION_CLASS} whitespace-nowrap`,
+						ui: DOC_ACTION_UI,
+						onClick: line.onClick,
+					},
+				),
+			)
+			continue
+		}
+
 		children.push(
 			h(
 				UButton,
 				{
 					color: 'neutral',
-					variant: 'ghost',
+					variant: 'link',
+					size: 'sm',
 					label: line.label,
 					title: line.label,
-					class: [
-						TZ15_TABLE_LINK_CLASS,
-						'whitespace-normal',
-						line.tone === 'muted' ? 'text-neutral-500' : '',
-					].filter(Boolean).join(' '),
-					ui: { base: 'items-start cursor-pointer h-auto py-0.5 max-w-full' },
+					class: `${TZ15_TABLE_LINK_CLASS} whitespace-normal`,
+					ui: DOC_LINK_UI,
 					onClick: line.onClick,
 				},
 			),
@@ -72,11 +102,12 @@ export function renderTz15DocCell(options: RenderTz15DocCellOptions): VNode {
 				UButton,
 				{
 					color: 'neutral',
-					variant: 'ghost',
+					variant: 'link',
+					size: 'sm',
 					label,
 					title: docTitle || label,
-					class: `${TZ15_TABLE_LINK_CLASS} whitespace-normal break-words`,
-					ui: { base: 'items-start cursor-pointer h-auto py-0.5 max-w-full' },
+					class: `${TZ15_TABLE_LINK_CLASS} whitespace-normal`,
+					ui: DOC_LINK_UI,
 					onClick: onView,
 				},
 			),
@@ -88,12 +119,13 @@ export function renderTz15DocCell(options: RenderTz15DocCellOptions): VNode {
 			h(
 				UButton,
 				{
-					color: 'neutral',
-					variant: 'ghost',
+					color: 'primary',
+					variant: 'outline',
+					size: 'xs',
 					label: createLabel,
 					title: createLabel,
-					class: `${TZ15_TABLE_LINK_CLASS} whitespace-normal`,
-					ui: { base: 'items-start cursor-pointer h-auto py-0.5 max-w-full' },
+					class: `${TZ15_TABLE_ACTION_CLASS} whitespace-nowrap`,
+					ui: DOC_ACTION_UI,
 					onClick: onCreate,
 				},
 			),
@@ -102,7 +134,7 @@ export function renderTz15DocCell(options: RenderTz15DocCellOptions): VNode {
 
 	return h(
 		'div',
-		{ class: 'flex flex-col items-start gap-0.5 py-1 min-w-[14rem] max-w-[22rem]' },
+		{ class: 'flex min-w-0 max-w-full flex-col items-start gap-1' },
 		children,
 	)
 }

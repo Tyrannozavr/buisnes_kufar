@@ -1,5 +1,5 @@
 <template>
-	<div class="px-4 pb-4">
+	<div class="pb-2">
 		<div v-if="isTableLoading" class="flex justify-center py-12">
 			<UIcon name="i-heroicons-arrow-path" class="animate-spin h-8 w-8 text-gray-400" />
 		</div>
@@ -10,6 +10,7 @@
 			:pagination-options="paginationOptions"
 			:data="type === 'purchases' ? purchasesTable : salesTable"
 			:columns="activeTableColumns"
+			:ui="dealsTableUi"
 		/>
 
 		<div v-if="tableRowCount > PAGE_SIZE" class="mt-4 flex justify-center">
@@ -176,7 +177,7 @@ const { openTypeSelect: openTransportDocumentTypeSelect } = useCreateTransportDo
 const loadDealTrigger = useTypedState(Editor.LOAD_DEAL_TRIGGER, () => ref(0))
 const activeTab = useTypedState(Editor.ACTIVE_TAB, () => '0' as const)
 const PAGE_SIZE = 10
-const tableSorting = ref<{ id: string; desc: boolean }[]>([{ id: 'date', desc: true }])
+const tableSorting = ref<{ id: string; desc: boolean }[]>([{ id: 'dealNumber', desc: true }])
 const tablePagination = ref({ pageIndex: 0, pageSize: PAGE_SIZE })
 const paginationOptions = { getPaginationRowModel: getPaginationRowModel() }
 
@@ -399,19 +400,148 @@ const formatSupplyContractLabel = (deal: Deal): string => {
 	return `${contractLine}\nСпецификация №${specNumber}`
 }
 
-const TABLE_LINK_CLASS = 'text-sky-500 text-wrap cursor-pointer'
+const TABLE_LINK_CLASS = 'text-primary-800 hover:text-primary-900 hover:underline underline-offset-2 text-sm font-medium text-wrap cursor-pointer'
+const TABLE_ACTION_CLASS = 'deals-table-action'
 
-const renderSupplyContractButton = (label: string, onClick: () => void) => h(
-	UButton,
-	{
+const isCreateActionLabel = (label: unknown) => /^Создать\b/.test(String(label ?? '').trim())
+
+const renderTableActionButton = (label: string, onClick: () => void) => h(UButton, {
+	color: 'primary',
+	variant: 'outline',
+	size: 'xs',
+	label,
+	class: `${TABLE_ACTION_CLASS} h-auto max-w-full`,
+	ui: {
+		base: 'items-center justify-center h-auto py-1 px-2 max-w-full text-xs whitespace-nowrap',
+		label: 'deals-table-link-label whitespace-nowrap text-center leading-snug',
+	},
+	onClick,
+})
+
+const renderTableLink = (label: string, onClick: () => void) => h(UButton, {
+	color: 'neutral',
+	variant: 'link',
+	size: 'sm',
+	label,
+	class: `${TABLE_LINK_CLASS} h-auto max-w-full px-0`,
+	ui: {
+		base: 'items-start h-auto px-0 py-0.5 max-w-full text-sm',
+		label: 'deals-table-link-label hover:underline underline-offset-2 whitespace-normal text-left leading-snug',
+	},
+	onClick,
+})
+
+const renderTableCellControl = (label: unknown, onClick: () => void) => {
+	const text = String(label ?? '').trim()
+	if (!text) return h('span', { class: 'text-neutral-400' }, '—')
+	return isCreateActionLabel(text)
+		? renderTableActionButton(text, onClick)
+		: renderTableLink(text, onClick)
+}
+
+const DEALS_TABLE_UI = {
+	root: 'relative overflow-x-auto',
+	base: 'w-full table-fixed overflow-clip',
+	th: 'px-2 py-2 text-sm text-highlighted text-left rtl:text-right font-semibold whitespace-normal align-bottom [&:has([role=checkbox])]:pe-0',
+	td: 'px-2 py-1.5 text-sm text-slate-800 whitespace-normal align-top [&:has([role=checkbox])]:pe-0',
+}
+
+const dealsTableUi = computed(() => ({
+	...DEALS_TABLE_UI,
+	base: dealFilter === 'Услуги'
+		? DEALS_TABLE_UI.base
+		: `${DEALS_TABLE_UI.base} deals-goods-table`,
+}))
+
+const GOODS_COL_WIDTH = {
+	deal: '11%',
+	party: '15%',
+	status: '9%',
+	bill: '15%',
+	supply: '16%',
+	transport: '17%',
+	closing: '17%',
+} as const
+
+const colWidthMeta = (width: string) => ({
+	class: { th: 'align-bottom', td: 'align-top' },
+	style: {
+		th: { width },
+		td: { width },
+	},
+})
+
+const sortByDealDate = (
+	rowA: { original: { date?: string; dealNumber?: string } },
+	rowB: { original: { date?: string; dealNumber?: string } },
+) => {
+	const byDate = String(rowA.original.date || '').localeCompare(String(rowB.original.date || ''))
+	if (byDate !== 0) return byDate
+	return String(rowA.original.dealNumber || '').localeCompare(String(rowB.original.dealNumber || ''), 'ru', { numeric: true })
+}
+
+const renderSortHeader = (label: string) => ({ column }: { column: { getIsSorted: () => false | 'asc' | 'desc'; toggleSorting: (desc?: boolean) => void } }) => {
+	const isSorted = column.getIsSorted()
+	return h(UButton, {
 		color: 'neutral',
 		variant: 'ghost',
-		class: `${TABLE_LINK_CLASS} h-auto`,
-		ui: { base: 'items-start cursor-pointer' },
-		onClick,
-	},
-	() => h('span', { class: 'whitespace-pre-line text-left leading-snug cursor-pointer' }, label),
-)
+		size: 'sm',
+		label,
+		icon: isSorted
+			? isSorted === 'asc'
+				? 'i-lucide-arrow-up-narrow-wide'
+				: 'i-lucide-arrow-down-wide-narrow'
+			: 'i-lucide-arrow-up-down',
+		class: 'h-auto max-w-full px-0 py-0 text-sm font-semibold text-slate-900',
+		ui: {
+			base: 'h-auto items-center justify-start gap-1 px-0 py-0',
+			label: 'deals-table-link-label whitespace-normal text-left leading-tight',
+			leadingIcon: 'size-3.5',
+		},
+		onClick: () => column.toggleSorting(column.getIsSorted() === 'asc'),
+	})
+}
+
+const renderDealNumberDateCell = (dealNumber: unknown, date: unknown, onClick: () => void) =>
+	h('div', { class: 'flex min-w-0 flex-col items-start gap-0.5' }, [
+		h(UButton, {
+			color: 'neutral',
+			variant: 'link',
+			size: 'sm',
+			label: `№ ${dealNumber}`,
+			class: `${TABLE_LINK_CLASS} h-auto px-0`,
+			ui: {
+			base: 'h-auto px-0 py-0 text-sm',
+			label: 'hover:underline underline-offset-2 whitespace-nowrap',
+			},
+			onClick,
+		}),
+		h('span', { class: 'text-sm leading-tight text-slate-600' }, normalizeDate(String(date || ''))),
+	])
+
+const renderCompanyCell = (value: unknown) =>
+	h('span', { class: 'block break-words leading-snug' }, String(value ?? ''))
+
+const renderSupplyContractButton = (label: string, onClick: () => void) => {
+	if (isCreateActionLabel(label)) {
+		return renderTableActionButton(label, onClick)
+	}
+	return h(
+		UButton,
+		{
+			color: 'neutral',
+			variant: 'link',
+			size: 'sm',
+			class: `${TABLE_LINK_CLASS} h-auto max-w-full px-0`,
+			ui: {
+			base: 'items-start cursor-pointer h-auto px-0 py-0.5 max-w-full',
+			label: 'deals-table-link-label hover:underline underline-offset-2 whitespace-normal text-left leading-snug',
+			},
+			onClick,
+		},
+		() => h('span', { class: 'hover:underline underline-offset-2 whitespace-pre-line text-left leading-snug cursor-pointer' }, label),
+	)
+}
 
 type SupplyContractSelectionOption = {
 	id: number
@@ -504,113 +634,38 @@ watch(goodsDealsList, () => {
 const columnsPurchasesGoodsDeals: TableColumn<any>[] = [
   {
     accessorKey: 'dealNumber',
-    header: ({ column }) => {
-      const isSorted = column.getIsSorted()
-
-      return h(UButton,
-        {
-          color: 'neutral',
-          variant: 'ghost',
-          label: `Заказ`,
-          icon: isSorted
-            ? isSorted === 'asc'
-              ? 'i-lucide-arrow-up-narrow-wide'
-              : 'i-lucide-arrow-down-wide-narrow'
-            : 'i-lucide-arrow-up-down',
-          class: '-mx-2.5',
-          onClick: () => column.toggleSorting(column.getIsSorted() === 'asc')
-        }
-      )
-    },
+    header: renderSortHeader('Заказ'),
+    sortingFn: sortByDealDate,
+    meta: colWidthMeta(GOODS_COL_WIDTH.deal),
     cell: ({ row }) => {
-      const dealId = getDealIdByDealNumber(row.getValue('dealNumber'), 'buyer')
-      return h(UButton,
-        {
-          color: 'neutral',
-          variant: 'ghost',
-          label: `№ ${row.getValue('dealNumber')}`,
-          class: TABLE_LINK_CLASS,
-          onClick: () => {
-            if (dealId != null) {
-              router.push({
-                path: '/profile/editor',
-                query: { dealId: String(dealId), role: 'buyer' },
-                hash: '#order'
-              })
-            }
-          }
-        })
+      const dealNumber = String(row.original.dealNumber ?? '')
+      const dealId = getDealIdByDealNumber(dealNumber, 'buyer')
+      return renderDealNumberDateCell(dealNumber, row.original.date, () => {
+        if (dealId != null) {
+          router.push({
+            path: '/profile/editor',
+            query: { dealId: String(dealId), role: 'buyer' },
+            hash: '#order'
+          })
+        }
+      })
     }
   },
   {
-    accessorKey: 'date',
-    header: ({ column }) => {
-      const isSorted = column.getIsSorted()
-
-      return h(UButton,
-        {
-          color: 'neutral',
-          variant: 'ghost',
-          label: `Дата`,
-          icon: isSorted
-            ? isSorted === 'asc'
-              ? 'i-lucide-arrow-up-narrow-wide'
-              : 'i-lucide-arrow-down-wide-narrow'
-            : 'i-lucide-arrow-up-down',
-          class: '-mx-2.5',
-          onClick: () => column.toggleSorting(column.getIsSorted() === 'asc')
-        }
-      )
-    },
-    cell: ({ row }) => normalizeDate(row.getValue('date'))
-  },
-  {
     accessorKey: 'sellerCompany',
-    header: ({ column }) => {
-      const isSorted = column.getIsSorted()
-
-      return h(UButton,
-        {
-          color: 'neutral',
-          variant: 'ghost',
-          label: `Поставщик`,
-          icon: isSorted
-            ? isSorted === 'asc'
-              ? 'i-lucide-arrow-up-narrow-wide'
-              : 'i-lucide-arrow-down-wide-narrow'
-            : 'i-lucide-arrow-up-down',
-          class: '-mx-2.5',
-          onClick: () => column.toggleSorting(column.getIsSorted() === 'asc')
-        }
-      )
-    },
-    cell: ({ row }) => row.getValue('sellerCompany')
+    header: renderSortHeader('Поставщик'),
+    meta: colWidthMeta(GOODS_COL_WIDTH.party),
+    cell: ({ row }) => renderCompanyCell(row.getValue('sellerCompany'))
   },
   {
     accessorKey: 'status',
-    header: ({ column }) => {
-      const isSorted = column.getIsSorted()
-
-      return h(UButton,
-        {
-          color: 'neutral',
-          variant: 'ghost',
-          label: `Состояние`,
-          icon: isSorted
-            ? isSorted === 'asc'
-              ? 'i-lucide-arrow-up-narrow-wide'
-              : 'i-lucide-arrow-down-wide-narrow'
-            : 'i-lucide-arrow-up-down',
-          class: '-mx-2.5',
-          onClick: () => column.toggleSorting(column.getIsSorted() === 'asc')
-        }
-      )
-    },
+    header: renderSortHeader('Состояние'),
+    meta: colWidthMeta(GOODS_COL_WIDTH.status),
     cell: ({ row }) => {
       const status = row.getValue('status') as string
       const color = {
         Активная: 'text-emerald-600',
-        Завершенная: 'text-gray-500'
+        Завершенная: 'text-slate-600'
       }
       return h('span',
         {
@@ -623,6 +678,7 @@ const columnsPurchasesGoodsDeals: TableColumn<any>[] = [
   {
     accessorKey: 'bill',
     header: 'Счет',
+    meta: colWidthMeta(GOODS_COL_WIDTH.bill),
     cell: ({ row }) => {
       const dealId = getDealIdByDealNumber(row.getValue('dealNumber'), 'buyer')
       const deal = dealId ? findDeal(dealId) : undefined
@@ -645,6 +701,7 @@ const columnsPurchasesGoodsDeals: TableColumn<any>[] = [
   {
     accessorKey: 'supplyContract',
     header: 'Договор поставки',
+    meta: colWidthMeta(GOODS_COL_WIDTH.supply),
     cell: ({ row }) => {
 			const dealId = getDealIdByDealNumber(row.getValue('dealNumber'), 'buyer')
 			const deal = dealId ? findDeal(dealId) : undefined
@@ -661,6 +718,7 @@ const columnsPurchasesGoodsDeals: TableColumn<any>[] = [
   {
     accessorKey: 'transportContract',
     header: 'Договор перевозки',
+    meta: colWidthMeta(GOODS_COL_WIDTH.transport),
     cell: ({ row }) => {
       const dealNumber = String(row.getValue('dealNumber'))
       const dealId = getDealIdByDealNumber(dealNumber, 'buyer')
@@ -697,7 +755,8 @@ const columnsPurchasesGoodsDeals: TableColumn<any>[] = [
   },
   {
     accessorKey: 'closingDocuments',
-    header: 'Закрыв. документы',
+    header: 'Закрывающие документы',
+    meta: colWidthMeta(GOODS_COL_WIDTH.closing),
     cell: ({ row }) => {
       const dealId = getDealIdByDealNumber(row.getValue('dealNumber'), 'buyer')
       return renderClosingCell(dealId)
@@ -734,16 +793,10 @@ const purchasesContractColumn: TableColumn<any> = {
 		if (!label) {
 			return h('span', { class: 'text-neutral-400' }, '—')
 		}
-		return h(UButton, {
-			color: 'neutral',
-			variant: 'ghost',
-			label,
-			class: TABLE_LINK_CLASS,
-			onClick: () => {
-				if (deal?.contractDate || label !== '—') {
-					openEditor(dealId, 'buyer', '#contract')
-				}
-			},
+		return renderTableCellControl(label, () => {
+			if (deal?.contractDate || label !== '—') {
+				openEditor(dealId, 'buyer', '#contract')
+			}
 		})
 	},
 }
@@ -753,13 +806,7 @@ const purchasesActColumn: TableColumn<any> = {
 	header: 'Акт',
 	cell: ({ row }) => {
 		const dealId = getDealIdByDealNumber(row.getValue('dealNumber'), 'buyer')
-		return h(UButton, {
-			color: 'neutral',
-			variant: 'ghost',
-			label: row.getValue('act'),
-			class: TABLE_LINK_CLASS,
-			onClick: () => openEditor(dealId, 'buyer', '#act'),
-		})
+		return renderTableCellControl(row.getValue('act'), () => openEditor(dealId, 'buyer', '#act'))
 	},
 }
 
@@ -768,13 +815,7 @@ const purchasesInvoiceColumnLegacy: TableColumn<any> = {
 	header: 'Счет-фактура',
 	cell: ({ row }) => {
 		const dealId = getDealIdByDealNumber(row.getValue('dealNumber'), 'buyer')
-		return h(UButton, {
-			color: 'neutral',
-			variant: 'ghost',
-			label: row.getValue('invoice'),
-			class: TABLE_LINK_CLASS,
-			onClick: () => openEditor(dealId, 'buyer', '#invoice'),
-		})
+		return renderTableCellControl(row.getValue('invoice'), () => openEditor(dealId, 'buyer', '#invoice'))
 	},
 }
 
@@ -783,20 +824,13 @@ const purchasesOthersColumnLegacy: TableColumn<any> = {
 	header: 'Другие документы',
 	cell: ({ row }) => {
 		const dealId = getDealIdByDealNumber(row.getValue('dealNumber'), 'buyer')
-		return h(UButton, {
-			color: 'neutral',
-			variant: 'ghost',
-			label: row.getValue('othersDocument'),
-			class: TABLE_LINK_CLASS,
-			onClick: () => openEditor(dealId, 'buyer', '#othersDocument'),
-		})
+		return renderTableCellControl(row.getValue('othersDocument'), () => openEditor(dealId, 'buyer', '#othersDocument'))
 	},
 }
 
 const columnsPurchasesServicesDeals: TableColumn<any>[] = [
 	...pickColumnsByAccessor(columnsPurchasesGoodsDeals, [
 		'dealNumber',
-		'date',
 		'sellerCompany',
 		'status',
 		'bill',
@@ -1098,105 +1132,31 @@ const renderTz15Cell = (
 const columnsSalesGoodsDeals: TableColumn<any>[] = [
   {
     accessorKey: 'dealNumber',
-    header: ({ column }) => {
-      const isSorted = column.getIsSorted()
-
-      return h(UButton,
-        {
-          color: 'neutral',
-          variant: 'ghost',
-          label: `Заказ`,
-          icon: isSorted
-            ? isSorted === 'asc'
-              ? 'i-lucide-arrow-up-narrow-wide'
-              : 'i-lucide-arrow-down-wide-narrow'
-            : 'i-lucide-arrow-up-down',
-          class: '-mx-2.5',
-          onClick: () => column.toggleSorting(column.getIsSorted() === 'asc')
-        }
-      )
-    },
+    header: renderSortHeader('Заказ'),
+    sortingFn: sortByDealDate,
+    meta: colWidthMeta(GOODS_COL_WIDTH.deal),
     cell: ({ row }) => {
-      return h(UButton,
-        {
-          color: 'neutral',
-          variant: 'ghost',
-          label: `№ ${row.getValue('dealNumber')}`,
-          class: TABLE_LINK_CLASS,
-          onClick: () => {
-            editSalesDocument('order', row.getValue('dealNumber'))
-          }
-        })
+      const dealNumber = String(row.original.dealNumber ?? '')
+      return renderDealNumberDateCell(dealNumber, row.original.date, () => {
+        editSalesDocument('order', dealNumber)
+      })
     }
   },
   {
-    accessorKey: 'date',
-    header: ({ column }) => {
-      const isSorted = column.getIsSorted()
-
-      return h(UButton,
-        {
-          color: 'neutral',
-          variant: 'ghost',
-          label: `Дата`,
-          icon: isSorted
-            ? isSorted === 'asc'
-              ? 'i-lucide-arrow-up-narrow-wide'
-              : 'i-lucide-arrow-down-wide-narrow'
-            : 'i-lucide-arrow-up-down',
-          class: '-mx-2.5',
-          onClick: () => column.toggleSorting(column.getIsSorted() === 'asc')
-        }
-      )
-    },
-    cell: ({ row }) => normalizeDate(row.getValue('date'))
-  },
-  {
     accessorKey: 'buyerCompany',
-    header: ({ column }) => {
-      const isSorted = column.getIsSorted()
-
-      return h(UButton,
-        {
-          color: 'neutral',
-          variant: 'ghost',
-          label: `Покупатель`,
-          icon: isSorted
-            ? isSorted === 'asc'
-              ? 'i-lucide-arrow-up-narrow-wide'
-              : 'i-lucide-arrow-down-wide-narrow'
-            : 'i-lucide-arrow-up-down',
-          class: '-mx-2.5',
-          onClick: () => column.toggleSorting(column.getIsSorted() === 'asc')
-        }
-      )
-    },
+    header: renderSortHeader('Покупатель'),
+    meta: colWidthMeta(GOODS_COL_WIDTH.party),
+    cell: ({ row }) => renderCompanyCell(row.getValue('buyerCompany')),
   },
   {
     accessorKey: 'status',
-    header: ({ column }) => {
-      const isSorted = column.getIsSorted()
-
-      return h(UButton,
-        {
-          color: 'neutral',
-          variant: 'ghost',
-          label: `Состояние`,
-          icon: isSorted
-            ? isSorted === 'asc'
-              ? 'i-lucide-arrow-up-narrow-wide'
-              : 'i-lucide-arrow-down-wide-narrow'
-            : 'i-lucide-arrow-up-down',
-          class: '-mx-2.5',
-          onClick: () => column.toggleSorting(column.getIsSorted() === 'asc')
-        }
-      )
-    },
+    header: renderSortHeader('Состояние'),
+    meta: colWidthMeta(GOODS_COL_WIDTH.status),
     cell: ({ row }) => {
       const status = row.getValue('status') as string
       const color = {
         Активная: 'text-emerald-600',
-        Завершенная: 'text-gray-500'
+        Завершенная: 'text-slate-600'
       }
       return h('span',
         {
@@ -1209,6 +1169,7 @@ const columnsSalesGoodsDeals: TableColumn<any>[] = [
   {
     accessorKey: 'bill',
     header: 'Счет',
+    meta: colWidthMeta(GOODS_COL_WIDTH.bill),
     cell: ({ row }) => {
 			const dealNumber = String(row.getValue('dealNumber'))
 			const dealId = getDealIdByDealNumber(dealNumber, 'seller')
@@ -1226,6 +1187,7 @@ const columnsSalesGoodsDeals: TableColumn<any>[] = [
   {
     accessorKey: 'supplyContract',
     header: 'Договор поставки',
+    meta: colWidthMeta(GOODS_COL_WIDTH.supply),
     cell: ({ row }) => {
 			const dealNumber = String(row.getValue('dealNumber'))
 			const dealId = getDealIdByDealNumber(dealNumber, 'seller')
@@ -1241,6 +1203,7 @@ const columnsSalesGoodsDeals: TableColumn<any>[] = [
   {
     accessorKey: 'transportContract',
     header: 'Договор перевозки',
+    meta: colWidthMeta(GOODS_COL_WIDTH.transport),
     cell: ({ row }) => {
       const dealNumber = String(row.getValue('dealNumber'))
       const dealId = getDealIdByDealNumber(dealNumber, 'seller')
@@ -1278,6 +1241,7 @@ const columnsSalesGoodsDeals: TableColumn<any>[] = [
   {
     accessorKey: 'closingDocuments',
     header: 'Закрывающие документы',
+    meta: colWidthMeta(GOODS_COL_WIDTH.closing),
     cell: ({ row }) => {
       const dealNumber = String(row.getValue('dealNumber'))
       const dealId = getDealIdByDealNumber(dealNumber, 'seller')
@@ -1297,18 +1261,11 @@ const salesContractColumnLegacy: TableColumn<any> = {
 			if (!label) {
 				return h('span', { class: 'text-neutral-400' }, '—')
 			}
-      return h(UButton,
-        {
-          color: 'neutral',
-          variant: 'ghost',
-          label,
-          class: TABLE_LINK_CLASS,
-          onClick: () => {
+      return renderTableCellControl(label, () => {
 						if (deal?.contractDate) {
 							openEditor(dealId, 'seller', '#contract')
 						}
-          }
-        })
+          })
     }
   }
 
@@ -1316,16 +1273,9 @@ const salesInvoiceColumnLegacy: TableColumn<any> = {
     accessorKey: 'invoice',
     header: 'Счет-фактура',
     cell: ({ row }) => {
-      return h(UButton,
-        {
-          color: 'neutral',
-          variant: 'ghost',
-          label: row.getValue('invoice'),
-          class: TABLE_LINK_CLASS,
-          onClick: () => {
+      return renderTableCellControl(row.getValue('invoice'), () => {
             editSalesDocument('invoice', row.getValue('dealNumber'))
-          }
-        })
+          })
     }
   }
 
@@ -1333,16 +1283,9 @@ const salesOthersColumnLegacy: TableColumn<any> = {
     accessorKey: 'othersDocument',
     header: 'Другие документы',
     cell: ({ row }) => {
-      return h(UButton,
-        {
-          color: 'neutral',
-          variant: 'ghost',
-          label: row.getValue('othersDocument'),
-          class: TABLE_LINK_CLASS,
-          onClick: () => {
+      return renderTableCellControl(row.getValue('othersDocument'), () => {
             editSalesDocument('othersDocument', row.getValue('dealNumber'))
-          }
-        })
+          })
     }
   }
 
@@ -1351,12 +1294,7 @@ const salesBillColumnLegacy: TableColumn<any> = {
   header: 'Счет',
   cell: ({ row }) => {
     const dealNumber = String(row.getValue('dealNumber'))
-    return h(UButton, {
-      color: 'neutral',
-      variant: 'ghost',
-      label: row.getValue('bill') || 'Создать счет',
-      class: TABLE_LINK_CLASS,
-      onClick: () => {
+    return renderTableCellControl(row.getValue('bill') || 'Создать счет', () => {
         const label = String(row.getValue('bill') ?? '')
         if (!label) {
           void startCreateBill(dealNumber)
@@ -1365,8 +1303,7 @@ const salesBillColumnLegacy: TableColumn<any> = {
         const dealId = getDealIdByDealNumber(dealNumber, 'seller')
         clearBillAwaitingFill(dealId)
         openEditor(dealId, 'seller', '#bill')
-      },
-    })
+      })
   },
 }
 
@@ -1375,22 +1312,15 @@ const salesActColumn: TableColumn<any> = {
 	header: 'Акт',
 	cell: ({ row }) => {
 		const dealNumber = String(row.getValue('dealNumber'))
-		return h(UButton, {
-			color: 'neutral',
-			variant: 'ghost',
-			label: row.getValue('act'),
-			class: TABLE_LINK_CLASS,
-			onClick: () => {
+		return renderTableCellControl(row.getValue('act'), () => {
 				void editSalesDocument('act', dealNumber)
-			},
-		})
+			})
 	},
 }
 
 const columnsSalesServicesDeals: TableColumn<any>[] = [
 	...pickColumnsByAccessor(columnsSalesGoodsDeals, [
 		'dealNumber',
-		'date',
 		'buyerCompany',
 		'status',
 	]),
@@ -1427,3 +1357,28 @@ watch(goodsDealsList, () => {
   }))
 }, { immediate: true, deep: true })
 </script>
+
+<style scoped>
+/* Nuxt UI вешает width только на td; при table-fixed ширину колонки задаёт th. */
+:deep(table.deals-goods-table th:nth-child(1)),
+:deep(table.deals-goods-table td:nth-child(1)) { width: 11%; }
+:deep(table.deals-goods-table th:nth-child(2)),
+:deep(table.deals-goods-table td:nth-child(2)) { width: 15%; }
+:deep(table.deals-goods-table th:nth-child(3)),
+:deep(table.deals-goods-table td:nth-child(3)) { width: 9%; }
+:deep(table.deals-goods-table th:nth-child(4)),
+:deep(table.deals-goods-table td:nth-child(4)) { width: 15%; }
+:deep(table.deals-goods-table th:nth-child(5)),
+:deep(table.deals-goods-table td:nth-child(5)) { width: 16%; }
+:deep(table.deals-goods-table th:nth-child(6)),
+:deep(table.deals-goods-table td:nth-child(6)) { width: 17%; }
+:deep(table.deals-goods-table th:nth-child(7)),
+:deep(table.deals-goods-table td:nth-child(7)) { width: 17%; }
+
+:deep(.deals-table-link-label) {
+	overflow: visible !important;
+	text-overflow: unset;
+	word-break: normal;
+	overflow-wrap: normal;
+}
+</style>

@@ -15,12 +15,14 @@ function createOrderPrices(currentDeal: ComputedRef<Deal | undefined | null>) {
   const applied = shallowRef<DealPriceList>()
   const priceFor = computed(() => indexOrderPrices(snapshot.value?.items ?? []))
   const pending = ref(false)
+  const pickerOpenRequest = ref(0)
   const toast = useToast()
   let generation = 0
   watch(sellerDealId, () => {
     generation++
     snapshot.value = lists.value = applied.value = undefined
     pending.value = false
+    pickerOpenRequest.value = 0
   }, { flush: 'sync' })
 
   async function request<T>(action: (id: number) => Promise<T>, commit: (data: T) => void, message: string) {
@@ -62,7 +64,11 @@ function createOrderPrices(currentDeal: ComputedRef<Deal | undefined | null>) {
         ? deal.totalAmountExclVat * (deal.seller.vatRate ?? 0) / 100 : 0
     }, 'Не удалось выбрать прайс-лист')
   }
-  return { sellerDealId, snapshot, pending, applied, priceFor, lists, load, loadLists, select }
+  function requestPicker() {
+    if (sellerDealId.value) pickerOpenRequest.value++
+  }
+
+  return { sellerDealId, snapshot, pending, applied, priceFor, lists, pickerOpenRequest, load, loadLists, select, requestPicker }
 }
 
 export function provideOrderPrices(deal: ComputedRef<Deal | undefined | null>) {

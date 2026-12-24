@@ -30,7 +30,13 @@ const {
 } = useUpdBlank()
 
 const isDisabled = useTypedState(Editor.IS_DISABLED, () => ref(true))
+const { isFullscreen } = useDocumentFullscreen()
 const sheetEditable = computed(() => Boolean(data.value?.can_edit && !busy.value && !isDisabled.value))
+const sheetClass = computed(() =>
+	isFullscreen.value
+		? 'mx-auto'
+		: 'mx-auto xl:[zoom:0.8] print:[zoom:1]',
+)
 
 const frame = ref<HTMLIFrameElement>()
 
@@ -57,8 +63,8 @@ function printPdf() {
 			</div>
 		</div>
 		<template v-if="data?.document">
-			<div class="relative min-w-0 overflow-auto rounded-lg bg-neutral-100 p-3 dark:bg-neutral-800" lang="ru">
-				<UpdSheet :doc="data.document" :editable="sheetEditable" class="mx-auto xl:[zoom:0.8] print:[zoom:1]" @change="change" />
+			<div class="relative min-w-0 overflow-auto rounded-lg bg-neutral-100 px-1 py-2 dark:bg-neutral-800" lang="ru">
+				<UpdSheet :doc="data.document" :editable="sheetEditable" :class="sheetClass" @change="change" />
 				<DocumentEditOverlay :enabled="Boolean(data.can_edit)" />
 			</div>
 			<UModal v-model:open="dialog" title="ДАННЫЕ ДОКУМЕНТА" :dismissible="!busy">

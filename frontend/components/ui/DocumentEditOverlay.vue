@@ -5,6 +5,7 @@ import { isDealBuyer } from '~/permissions'
 import { QueryKeys } from '~/constants/queryKeys'
 import { usePurchasesApi } from '~/api/purchases'
 import { useQuery } from '@pinia/colada'
+import DocumentFullscreenButton from '~/components/ui/DocumentFullscreenButton.vue'
 
 const props = withDefaults(defineProps<{ enabled?: boolean }>(), { enabled: true })
 
@@ -12,6 +13,7 @@ const route = useRoute()
 const isDisabled = useTypedState(Editor.IS_DISABLED)
 const activeTab = useTypedState(Editor.ACTIVE_TAB, () => '0' as const)
 const documentEditRequest = useTypedState(Editor.DOCUMENT_EDIT_REQUEST, () => ref(0))
+const { canExpand } = useDocumentFullscreen()
 const { findDeal } = useDeals()
 
 const dealId = computed(() => Number(route.query.dealId) || 0)
@@ -72,5 +74,12 @@ const enter = () => {
 			class="shadow-lg"
 			@click.stop="enter"
 		/>
+	</div>
+	<div
+		v-if="canExpand"
+		class="absolute left-2 top-2 z-20 print:hidden"
+		data-no-print
+	>
+		<DocumentFullscreenButton variant="solid" />
 	</div>
 </template>

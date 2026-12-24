@@ -184,8 +184,8 @@ const renderOverlay = (page: number, total: number) => `
 }
 
 .a4-page_container--order {
-	margin: 12px;
-	padding: 2mm 6mm 6mm;
+	margin: 8px 4px;
+	padding: 2mm 4mm 6mm;
 }
 
 .a4-page_document {

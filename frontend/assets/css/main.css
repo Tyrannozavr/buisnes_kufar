@@ -45,6 +45,10 @@ select:-webkit-autofill:focus {
 	white-space: nowrap !important;
 }
 
+body.editor-doc-fullscreen {
+	overflow: hidden;
+}
+
 @theme static {
   --font-sans: 'Public Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 

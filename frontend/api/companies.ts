@@ -55,6 +55,23 @@ export const useCompaniesApi = () => {
     return await $api.post('/v1/companies/products/search', body)
   }
 
+  const searchSellers = async (params: any = {}) => {
+    const body: any = {
+      search: params.search || undefined,
+      cities: params.cities || undefined,
+      skip: ((params.page || 1) - 1) * (params.perPage || 10),
+      limit: params.perPage || 10
+    }
+
+    Object.keys(body).forEach(key => {
+      if (body[key] === undefined || body[key] === null) {
+        delete body[key]
+      }
+    })
+
+    return await $api.post('/v1/companies/sellers/search', body)
+  }
+
   const searchServiceProviders = async (params: any = {}) => {
     // Формируем body для POST запроса
     const body: any = {
@@ -93,6 +110,7 @@ export const useCompaniesApi = () => {
     getCompaniesPaginated,
     getLatestCompanies,
     searchManufacturers,
+    searchSellers,
     searchServiceProviders,
     deletePartnerById,
     getCompanyById,
@@ -157,6 +175,32 @@ export const searchManufacturersSSR = async (page: number = 1, perPage: number =
     : '/api'
   const url = `${baseUrl}/v1/companies/products/search`
   
+  return await $fetch(url, {
+    method: 'POST',
+    body
+  }) as PaginationResponse<CompanyShort>
+}
+
+export const searchSellersSSR = async (page: number = 1, perPage: number = 10, params: any = {}) => {
+  const body: any = {
+    search: params.search || undefined,
+    cities: params.cities || undefined,
+    skip: (page - 1) * perPage,
+    limit: perPage
+  }
+
+  Object.keys(body).forEach(key => {
+    if (body[key] === undefined || body[key] === null) {
+      delete body[key]
+    }
+  })
+
+  const config = useRuntimeConfig()
+  const baseUrl = import.meta.server
+    ? (config.apiBaseUrl || config.public.apiBaseUrl || 'http://localhost:8002/api')
+    : '/api'
+  const url = `${baseUrl}/v1/companies/sellers/search`
+
   return await $fetch(url, {
     method: 'POST',
     body

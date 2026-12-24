@@ -107,12 +107,8 @@ const toCartProduct = (): ProductItemPublic | null => {
 
       <div class="flex min-w-0 flex-col gap-5 md:col-start-2 md:row-start-1">
         <div class="space-y-2">
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600">
-            <span class="inline-flex items-center gap-1.5">
-              <UIcon :name="item.type === 'Товар' ? 'i-lucide-package' : 'i-lucide-briefcase-business'" class="size-4" />
-              {{ item.type }}
-            </span>
-            <span v-if="item.article">Артикул: {{ item.article }}</span>
+          <div v-if="item.article" class="text-sm text-gray-600">
+            Артикул: {{ item.article }}
           </div>
           <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">{{ item.name }}</h1>
         </div>

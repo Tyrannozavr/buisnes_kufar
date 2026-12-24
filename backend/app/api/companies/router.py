@@ -334,6 +334,19 @@ async def search_service_companies_with_filters(
     return await search_companies_with_filters(filter_request, companies_repository)
 
 
+@router.post("/sellers/search", tags=["search"])
+async def search_seller_companies_with_filters(
+        filter_request: CompanyFilterRequest,
+        companies_repository: companies_repository_dep = None
+):
+    """
+    POST: каталог «Продавцы» — компании с trade_activity = Продавец.
+    """
+    filter_request.trade_activity = "seller"
+    filter_request.business_type = None
+    return await search_companies_with_filters(filter_request, companies_repository)
+
+
 @router.get("/slug/{company_slug}/statistics")
 async def get_company_statistics(
         company_slug: str,

@@ -3,9 +3,7 @@
     <NuxtLink :to="`/catalog/items/${product.slug}`" class="product-content">
       <div class="product-image">
         <img v-if="product.images[0]" :src="product.images[0]" :alt="product.name">
-        <UIcon v-else :name="product.type === 'Услуга' ? 'i-heroicons-wrench-screwdriver' : 'i-heroicons-cube'"
-          class="size-10 text-slate-400" />
-        <span class="product-type">{{ product.type }}</span>
+        <UIcon v-else name="i-heroicons-cube" class="size-10 text-slate-400" />
       </div>
       <div class="product-info">
         <h3 class="product-name" :title="product.name">{{ product.name }}</h3>
@@ -130,19 +128,6 @@ const emit = defineEmits<{
   text-overflow: ellipsis;
   line-height: 1.4;
   overflow-wrap: anywhere;
-}
-
-.product-type {
-  position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
-  padding: 0.125rem 0.5rem;
-  border: 1px solid var(--ui-border);
-  border-radius: 999px;
-  background: rgb(255 255 255 / 95%);
-  color: var(--ui-text-toned);
-  font-size: 0.75rem;
-  font-weight: 500;
 }
 
 .product-price {

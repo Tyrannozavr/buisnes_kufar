@@ -4,6 +4,7 @@ import StarterKit from '@tiptap/starter-kit'
 import { TextAlign } from '@tiptap/extension-text-align'
 import { useCarriageContractBlank } from '~/composables/useCarriageContractBlank'
 import { DEFAULT_CARRIAGE_CONTRACT_BODY } from '~/utils/carriageContractDefaults'
+import { dealSide } from '~/permissions'
 
 /**
  * Правое меню вкладки «Договор» для договора перевозки (§2.2).
@@ -51,7 +52,7 @@ const childApplications = computed(() => {
 
 const openApplication = (app: { id: number }) => {
 	if (!dealId.value || !app.id) return
-	const role = String(route.query.role || 'seller')
+	const role = dealSide(currentDeal.value) || 'buyer'
 	void router.push({
 		path: '/profile/editor',
 		query: {

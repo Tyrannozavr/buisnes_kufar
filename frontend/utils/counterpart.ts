@@ -2,6 +2,7 @@ import { useDeals } from "~/composables/useDeals"
 import { useChatsApi } from "~/api/chats"
 import { buildEditorDealAbsoluteUrl, type EditorDocumentTab } from "~/utils/editorNavigation"
 import { buildChatScanMarker } from "~/utils/chatScanMarker"
+import { dealSide, type DealSide } from "~/permissions"
 
 export interface CounterpartData {
 	companyId: number
@@ -28,17 +29,24 @@ export type ScanDocumentType =
  * @param role - роль пользователя (buyer или seller)
  * @returns { companyId: number, dealNumber: string } | null
  */
+export const actorDealSide = (dealId: number): DealSide | null => {
+	if (!dealId) return null
+	const { findDeal } = useDeals()
+	return dealSide(findDeal(dealId))
+}
+
 export const getCounterpartData = (
 	dealId: number,
-	role: string
+	_role?: string
 ): CounterpartData | null => {
-	if (!dealId || !role) return null
+	if (!dealId) return null
 
 	const { findDeal } = useDeals()
 	const deal = findDeal(dealId)
 	if (!deal) return null
 
-	if (role === "buyer") {
+	const side = dealSide(deal)
+	if (side === "buyer") {
 		const companyId = deal.seller?.companyId
 		if (!companyId) return null
 		return {
@@ -46,7 +54,7 @@ export const getCounterpartData = (
 			dealNumber: deal.sellerOrderNumber ?? ""
 		}
 	}
-	if (role === "seller") {
+	if (side === "seller") {
 		const companyId = deal.buyer?.companyId
 		if (!companyId) return null
 		return {

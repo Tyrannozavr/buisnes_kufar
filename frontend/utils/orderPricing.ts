@@ -1,13 +1,7 @@
 import type { PriceRow } from '../api/me/priceLists'
-import type { Deal, ProductItem } from '../types/dealState'
+import type { ProductItem } from '../types/dealState'
 
 type Identity = Pick<ProductItem, 'product_id' | 'name' | 'article'>
-
-export function sellerPriceDealId(deal: Pick<Deal, 'role' | 'seller' | 'dealId'> | null | undefined,
-  companyId: number, role: unknown) {
-  return deal && role === 'seller' && deal.role === 'seller' && companyId && companyId === deal.seller.companyId
-    ? deal.dealId : null
-}
 
 /** Те же приоритеты, что у PriceIndex на сервере. Не угадываем цену по дублирующемуся артикулу. */
 export function indexOrderPrices(rows: PriceRow[]) {

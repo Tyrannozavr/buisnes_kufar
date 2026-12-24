@@ -5,12 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 
-from app.api.authentication.dependencies import get_current_user
-from app.api.authentication.models.user import User
+from app.api.permissions import CompanyId, DealSeller, require_deal_access
 from app.api.products.models.product import Product
 from app.api.purchases.models import CompanyPriceList, Order
 from app.api.purchases.pricing import PriceIndex, seller_products, set_masses
 from app.api.purchases.repositories import DealRepository
+from app.api.purchases.schemas import DealResponse
 from app.db.dependencies import async_db_dep
 
 router = APIRouter(tags=["price-lists"])
@@ -53,16 +53,6 @@ class OrderPrices(BaseModel):
     items: list[PriceRow] = Field(default_factory=list)
     net_mass: float | None
     gross_mass: float | None
-
-
-async def current_company(session: async_db_dep, user: Annotated[User, Depends(get_current_user)]) -> int:
-    company_id = await session.scalar(select(User.company_id).where(User.id == user.id))
-    if not company_id:
-        raise HTTPException(403, "Не выбрана компания")
-    return company_id
-
-
-CompanyId = Annotated[int, Depends(current_company)]
 
 
 async def owned_list(session, company_id: int, list_id: int) -> CompanyPriceList:
@@ -133,6 +123,7 @@ def order_prices(order: Order, company_id: int) -> OrderPrices:
 
 @router.get("/purchases/deals/{deal_id}/price-list")
 async def read_selection(deal_id: int, session: async_db_dep, company_id: CompanyId,
+                         deal: Annotated[DealResponse, Depends(require_deal_access)],
                          version: int | None = None) -> OrderPrices:
     repo = DealRepository(session)
     order = (await repo.get_order_by_id(deal_id, company_id) if version is None else
@@ -143,13 +134,12 @@ async def read_selection(deal_id: int, session: async_db_dep, company_id: Compan
 
 
 @router.put("/purchases/deals/{deal_id}/price-list")
-async def select_prices(deal_id: int, data: Selection, session: async_db_dep, company_id: CompanyId) -> OrderPrices:
+async def select_prices(deal_id: int, data: Selection, session: async_db_dep, company_id: CompanyId,
+                        deal: DealSeller) -> OrderPrices:
     repo = DealRepository(session)
     order = await repo.get_order_by_id(deal_id, company_id)
     if not order:
         raise HTTPException(404, "Заказ не найден")
-    if company_id != order.seller_company_id:
-        raise HTTPException(403, "Прайс-лист выбирает поставщик")
     entry = await owned_list(session, company_id, data.price_list_id)
     old_id = (order.price_list_snapshot or {}).get("price_list_id")
     order.price_list_snapshot = {"price_list_id": entry.id, "name": entry.name, "items": entry.items}

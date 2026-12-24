@@ -1,16 +1,15 @@
 import type { ComputedRef, InjectionKey } from 'vue'
 import type { Deal } from '~/types/dealState'
 import { usePriceListsApi, type DealPriceList, type PriceList } from '~/api/me/priceLists'
-import { useUserStore } from '~/stores/user'
-import { indexOrderPrices, orderTotal, sellerPriceDealId } from '~/utils/orderPricing'
+import { canSelectOrderPriceList } from '~/permissions'
+import { indexOrderPrices, orderTotal } from '~/utils/orderPricing'
 
 const key: InjectionKey<ReturnType<typeof createOrderPrices>> = Symbol('order-prices')
 
 function createOrderPrices(currentDeal: ComputedRef<Deal | undefined | null>) {
   const api = usePriceListsApi()
-  const user = useUserStore()
-  const route = useRoute()
-  const sellerDealId = computed(() => sellerPriceDealId(currentDeal.value, user.companyId, route.query.role))
+  const sellerDealId = computed(() =>
+    canSelectOrderPriceList(currentDeal.value) ? currentDeal.value!.dealId : null)
   const snapshot = shallowRef<DealPriceList>()
   const lists = shallowRef<PriceList[]>()
   const applied = shallowRef<DealPriceList>()

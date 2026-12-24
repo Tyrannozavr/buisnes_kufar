@@ -369,28 +369,8 @@ watch(
 				</template>
 			</UModal>
 
-			<!-- Альтернативное меню навигации ??? -->
-			<div v-if="alternativeLayout()" class="flex flex-col md:flex-col gap-6 md:gap-8">
-				<div class="hidden md:flex justify-end px-2">
-					<UButton
-						to="/profile/messages"
-						color="neutral"
-						variant="soft"
-						icon="i-heroicons-chat-bubble-left-right"
-						class="relative cursor-pointer"
-					>
-						Сообщения
-						<ChatUnreadBadge
-							v-if="badgeText"
-							:count="badgeText"
-							class="absolute -top-1 -right-1 pointer-events-none"
-						/>
-					</UButton>
-				</div>
-				<!-- Main Content -->
-				<div class="w-full md:max-w-full">
-					<slot />
-				</div>
+			<div v-if="alternativeLayout()" class="w-full md:max-w-full">
+				<slot />
 			</div>
 
 			<div v-else class="flex flex-col md:flex-row gap-6" :class="wideProfileContent ? 'md:gap-4' : 'md:gap-8'">

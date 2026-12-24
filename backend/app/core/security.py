@@ -19,6 +19,17 @@ def get_password_hash(password: str) -> str:
     return pwd_context.hash(password)
 
 
+def access_token_claims(user) -> dict:
+    """Поля JWT, достаточные для прав доступа без запроса пользователя в БД."""
+    role = getattr(user, "role", None)
+    return {
+        "sub": str(user.id),
+        "company_id": user.company_id,
+        "role": getattr(role, "value", role),
+        "email": getattr(user, "email", None),
+    }
+
+
 def create_access_token(data: dict, expires_delta: Optional[int] = None) -> str:
     to_encode = data.copy()
     if expires_delta is None:

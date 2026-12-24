@@ -11,7 +11,7 @@ from app.api.authentication.models.user import User as UserModel, UserRole
 from app.api.company.repositories.company_repository import CompanyRepository
 from app.api.authentication.tasks.email import enqueue_auth_email
 from app.core.config import settings
-from app.core.security import create_access_token, decode_token
+from app.core.security import access_token_claims, create_access_token, decode_token
 from app.core.security import verify_password
 from app_logging.logger import logger
 
@@ -184,8 +184,10 @@ class AuthService:
 
     async def create_access_token_cookie(self, user_id: int) -> str:
         """Create access token for cookie"""
+        user = await self.user_repository.get_user_by_id(user_id)
+        claims = access_token_claims(user) if user else {"sub": str(user_id)}
         return create_access_token(
-            data={"sub": str(user_id)},
+            data=claims,
             expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
         )
 

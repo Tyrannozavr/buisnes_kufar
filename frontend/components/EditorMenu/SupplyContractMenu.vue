@@ -7,6 +7,7 @@ import PersonSelector from '../tables/PersonSelector.vue'
 import type { Company, Official } from '~/types/dealState.js'
 import type { SupplyContractTemplateType } from '~/types/supplyContractTemplate'
 import { useDeals } from '~/composables/useDeals'
+import { canEditSellerDocuments } from '~/permissions'
 import {
 	extractInsertedSupplyContractFields,
 	type InsertedSupplyContractField,
@@ -118,10 +119,10 @@ const syncSelectedTemplateFromDeal = () => {
 }
 
 const applyDefaultForCurrentTab = () => {
-	if (route.query.role !== 'seller') return
+	const deal = dealId.value ? findDeal(dealId.value) : undefined
+	if (!canEditSellerDocuments(deal)) return
 	if (!templatesMatchActiveType.value) return
 
-	const deal = dealId.value ? findDeal(dealId.value) : undefined
 	if (!deal) return
 
 	if (activeTemplateType.value === 'supply_contract') {
@@ -139,7 +140,7 @@ const applyDefaultForCurrentTab = () => {
 }
 
 watch(
-	() => [templates.value, defaultTemplate.value, dealId.value, route.query.role, activeTemplateType.value],
+	() => [templates.value, defaultTemplate.value, dealId.value, activeTemplateType.value],
 	() => {
 		syncSelectedTemplateFromDeal()
 		applyDefaultForCurrentTab()

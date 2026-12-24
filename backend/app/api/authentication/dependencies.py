@@ -63,6 +63,24 @@ async def get_current_user(
     except Exception:
         raise credentials_exception
 
+    # Новый токен уже содержит компанию и роль — пользователя из БД не читаем.
+    if payload.get("company_id") is not None and payload.get("role"):
+        from app.api.authentication.models.roles_positions import UserRole
+
+        try:
+            role = UserRole(payload["role"])
+        except Exception:
+            role = UserRole.USER
+        uid = int(user_id)
+        return User(
+            id=uid,
+            email=payload.get("email") or f"user{uid}@token.local",
+            company_id=int(payload["company_id"]),
+            is_active=True,
+            phone="",
+            role=role,
+        )
+
     from app.core.ttl_cache import cache_get, cache_set, user_cache_key
 
     uid = int(user_id)

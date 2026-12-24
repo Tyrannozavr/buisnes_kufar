@@ -167,13 +167,13 @@
 
 <script setup lang="ts">
 import { useQuery, useQueryCache } from "@pinia/colada"
-import { useRoute } from "vue-router"
 import FileViewer from "~/components/ui/File-viewer.vue"
 import { useDocumentsApi } from "~/api/documents"
 import { uploadDocumentByIdQuery, deleteDocumentQuery } from "~/queries/documents"
 import { QueryKeys } from "~/constants/queryKeys"
 import type { DocumentApiItem, DocumentTypeResponse } from "~/types/documents"
 import {
+	actorDealSide,
 	getCounterpartData,
 	sendScanToCounterpart,
 } from "~/utils/counterpart"
@@ -199,7 +199,6 @@ const props = defineProps<{
 	editEnabled: boolean
 }>()
 
-const route = useRoute()
 const toast = useToast()
 const queryCache = useQueryCache()
 const documentsApi = useDocumentsApi()
@@ -360,16 +359,20 @@ const savePendingAndNotify = async (): Promise<void> => {
 	if (!id) return
 
 	const dealId = props.dealId
-	const role = route.query.role as "buyer" | "seller"
-	const counterpart = getCounterpartData(dealId, role)
+	const counterpart = getCounterpartData(dealId)
 	if (!counterpart?.companyId) {
 		toast.add({ title: "Скан сохранён", color: "success" })
 		return
 	}
 	try {
+		const side = actorDealSide(dealId)
+		if (!side) {
+			toast.add({ title: "Скан сохранён", color: "success" })
+			return
+		}
 		const chatId = await sendScanToCounterpart(
 			dealId,
-			role,
+			side,
 			counterpart,
 			props.documentType,
 			filename,
@@ -449,8 +452,7 @@ const removeScan = (scan: DocumentApiItem): void => {
 
 const notifyCounterpart = async (scan: DocumentApiItem): Promise<void> => {
 	const dealId = props.dealId
-	const role = route.query.role as "buyer" | "seller"
-	const counterpart = getCounterpartData(dealId, role)
+	const counterpart = getCounterpartData(dealId)
 	if (!counterpart?.companyId) {
 		toast.add({
 			title: "Контрагент не найден",
@@ -460,9 +462,14 @@ const notifyCounterpart = async (scan: DocumentApiItem): Promise<void> => {
 	}
 	sendingId.value = scan.document_id
 	try {
+		const side = actorDealSide(dealId)
+		if (!side) {
+			toast.add({ title: "Контрагент не найден", color: "warning" })
+			return
+		}
 		const chatId = await sendScanToCounterpart(
 			dealId,
-			role,
+			side,
 			counterpart,
 			props.documentType,
 			scanLabel(scan),

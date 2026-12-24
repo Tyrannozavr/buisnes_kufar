@@ -4,7 +4,8 @@ import { getMyCompanyQuery } from '~/queries/companyOwner';
 import type { OfficialsResponse } from '~/types/dealResponse';
 import type { Official } from '~/types/dealState';
 import { useDocumentContextStore } from '~/stores/documentContext'
-import { useUserStore } from '~/stores/user'
+import { useDeals } from '~/composables/useDeals'
+import { isDealSeller, jwtCompanyId } from '~/permissions'
 
 const OWNER_POSITION = 'owner'
 const OWNER_POSITION_LABEL = 'Владелец'
@@ -21,10 +22,12 @@ const emit = defineEmits<{
 }>()
 
 const documentContext = useDocumentContextStore()
-const userStore = useUserStore()
-const contextParty = computed(() =>
-	userStore.companyId ? documentContext.partyByCompanyId(userStore.companyId) : null,
-)
+const { findDeal } = useDeals()
+const isSeller = computed(() => isDealSeller(findDeal(Number(route.query.dealId))))
+const contextParty = computed(() => {
+	const companyId = jwtCompanyId()
+	return companyId ? documentContext.partyByCompanyId(companyId) : null
+})
 
 const { data: myCompany } = useQuery(() => ({
 	...getMyCompanyQuery(),
@@ -65,7 +68,7 @@ const personsOptions = computed<SelectMenuItem[]>(() => {
 
 <template>
 	<USelect 
-	v-if="route.query.role === 'seller'"
+	v-if="isSeller"
 	:disabled="isDisabled" 
 	:items="personsOptions" 
 	class="w-full" 

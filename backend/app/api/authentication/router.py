@@ -18,7 +18,7 @@ from app.api.authentication.services.recaptcha_service import recaptcha_service
 from app.api.company.dependencies import company_service_dep
 from app.db.dependencies import async_db_dep
 from app.core.config import settings
-from app.core.security import create_access_token, verify_email_unsubscribe_token
+from app.core.security import access_token_claims, create_access_token, verify_email_unsubscribe_token
 from app.schemas.user import UserLogin
 from app_logging.logger import logger
 
@@ -60,7 +60,7 @@ async def register_step2(
 
     # Create access token
     access_token = create_access_token(
-        data={"sub": str(user.id)},
+        data=access_token_claims(user),
         expires_delta=settings.ACCESS_TOKEN_EXPIRE_MINUTES
     )
 
@@ -121,7 +121,7 @@ async def login(
         )
 
     access_token = create_access_token(
-        data={"sub": str(user.id)},
+        data=access_token_claims(user),
         expires_delta=settings.ACCESS_TOKEN_EXPIRE_MINUTES
     )
 
@@ -152,7 +152,7 @@ async def login(
         )
 
     access_token = create_access_token(
-        data={"sub": str(user.id)},
+        data=access_token_claims(user),
         expires_delta=settings.ACCESS_TOKEN_EXPIRE_MINUTES
     )
 

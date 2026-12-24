@@ -4,6 +4,8 @@ import { formatLegalAddressForParty } from '~/utils/companyPartyLine'
 import { useCarriageApplicationBlank } from '~/composables/useCarriageApplicationBlank'
 import CargoTransportTable from '~/components/templates/CarriageApplication/CargoTransportTable.vue'
 import { sanitizeRichHtml } from '~/utils/sanitizeRichHtml'
+import { useDeals } from '~/composables/useDeals'
+import { dealSide } from '~/permissions'
 
 /**
  * А4 бланк «Заявка к договору перевозки» (§3.1–§3.3).
@@ -33,6 +35,7 @@ const {
 
 const route = useRoute()
 const router = useRouter()
+const { findDeal } = useDeals()
 
 const parentDateLabel = computed(() => {
 	const n = normalizeDate(parentDateIso.value)
@@ -48,7 +51,7 @@ const safeExtraTermsHtml = computed(() => sanitizeRichHtml(extraTermsHtml.value)
 
 const openParentContract = () => {
 	if (!parentId.value || !dealId.value) return
-	const role = String(route.query.role || 'seller')
+	const role = dealSide(findDeal(Number(dealId.value))) || 'buyer'
 	void router.push({
 		path: '/profile/editor',
 		query: {

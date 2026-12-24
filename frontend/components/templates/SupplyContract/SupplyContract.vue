@@ -7,14 +7,13 @@ import type { SupplyContractData } from '~/types/supplyContract'
 import type { Official, ProductItem } from '~/types/dealState'
 import { useRoute, useRouter } from 'vue-router'
 import { useDeals } from '~/composables/useDeals'
-import { useUserStore } from '~/stores/user'
+import { canEditSellerDocuments, dealSide } from '~/permissions'
 import { formatCompanyRecipientLine } from '~/utils/companyPartyLine'
 import { useCompanyBillRequisites } from '~/composables/useCompanyBillRequisites'
 import { useSaveDeals } from '~/composables/useSaveDeals'
 
 const route = useRoute()
 const router = useRouter()
-const userStore = useUserStore()
 const {
 	deals,
 	findDeal,
@@ -80,11 +79,11 @@ const fillQuery = () => {
 		query.dealId = String(supplyContractData.value.dealId)
 	}
 
-	if (userStore.companyId === supplyContractData.value.buyer.companyId) {
-		query.role = 'buyer'
-	} else if (userStore.companyId === supplyContractData.value.seller.companyId) {
-		query.role = 'seller'
-	}
+	const side = dealSide({
+		buyer: { companyId: supplyContractData.value.buyer.companyId },
+		seller: { companyId: supplyContractData.value.seller.companyId },
+	})
+	if (side) query.role = side
 
 	router.replace({
 		query,
@@ -168,7 +167,7 @@ const fillSupplyContractData = async () => {
 		}),
 	)
 
-	if (route.query.role === 'seller' && seller.companyId) {
+	if (canEditSellerDocuments(deal) && seller.companyId) {
 		const fresh = await loadBillRequisites(seller.companyId)
 		if (fresh) {
 			seller = mergeDealPartyRequisites(seller, fresh.party)
@@ -229,7 +228,7 @@ const fillSupplyContractData = async () => {
 //заполнение данных из query
 const fillFromQuery = async () => {
 	const query = route.query
-	if (!query?.dealId || !query?.role) return
+	if (!query?.dealId) return
 	await fillSupplyContractData()
 }
 
@@ -237,7 +236,6 @@ const fillFromQuery = async () => {
 watch(
 	() => [
 		route.query.dealId,
-		route.query.role,
 		deals?.value?.length ?? 0,
 		findDeal(Number(route.query.dealId))?.supplyContract?.number ?? '',
 		loadDealTrigger.value,
@@ -282,7 +280,7 @@ watch(
 		try {
 			const dealId = supplyContractData.value.dealId
 
-			if (route.query.role === 'seller') {
+			if (canEditSellerDocuments(findDeal(dealId))) {
 				const deal = findDeal(dealId)
 				await editSupplyContractNumber(dealId, supplyContractData.value.number)
 				await editSupplyContractSpecificationNumber(dealId, supplyContractData.value.specificationNumber)

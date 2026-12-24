@@ -7,10 +7,19 @@ const api = usePriceListsApi()
 const toast = useToast()
 const lists = ref<PriceList[]>([])
 const newName = ref('')
+const nameError = ref('')
 const draft = ref<PriceList>()
+const viewing = ref(false)
+const dialogOpen = ref(false)
 const deleting = ref<PriceList>()
+const money = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const busy = ref(false)
+const loading = ref(true)
 const failed = ref(false)
+
+watch(newName, () => {
+  if (newName.value.trim()) nameError.value = ''
+})
 
 async function run(action: () => Promise<void>, message: string) {
   if (busy.value) return
@@ -25,24 +34,43 @@ async function run(action: () => Promise<void>, message: string) {
 }
 
 function load() {
+  loading.value = true
+  failed.value = false
   return run(async () => {
-    failed.value = true
-    lists.value = await api.list()
-    failed.value = false
-  }, 'Не удалось загрузить прайс-листы')
+    try {
+      lists.value = await api.list()
+    } catch (error) {
+      failed.value = true
+      throw error
+    }
+  }, 'Не удалось загрузить прайс-листы').finally(() => {
+    loading.value = false
+  })
 }
 onMounted(load)
 
 function create() {
   const name = newName.value.trim()
-  if (!name) return
+  if (!name) {
+    nameError.value = 'Заполните наименование прайс-листа'
+    return
+  }
+  nameError.value = ''
   return run(async () => {
+    viewing.value = false
     draft.value = { id: 0, name, items: await api.catalog() }
+    dialogOpen.value = true
   }, 'Не удалось загрузить товары')
 }
 
-function edit(list: PriceList) {
+function openList(list: PriceList, view: boolean) {
+  viewing.value = view
   draft.value = { ...list, items: list.items.map(item => ({ ...item })) }
+  dialogOpen.value = true
+}
+
+function closeDraft() {
+  dialogOpen.value = false
 }
 
 function save() {
@@ -64,8 +92,9 @@ function save() {
     else {
       lists.value.push(saved)
       newName.value = ''
+      nameError.value = ''
     }
-    draft.value = undefined
+    dialogOpen.value = false
     toast.add({ title: 'Прайс-лист сохранён', color: 'success' })
   }, 'Не удалось сохранить прайс-лист')
 }
@@ -87,30 +116,70 @@ function remove() {
       <h2 class="text-lg font-medium text-gray-900">Реестр прайс-листов</h2>
       <p class="mt-1 text-sm text-gray-500">Используются для формирования Счетов для различных организаций</p>
     </div>
-    <p v-if="busy && failed" class="text-sm text-gray-500">Загрузка…</p>
+    <form class="space-y-1" @submit.prevent="create">
+      <label for="price-list-new-name" class="text-sm font-medium text-gray-700">Новый прайс-лист</label>
+      <div class="flex flex-wrap gap-2 items-end">
+        <div class="flex-1 min-w-44 space-y-1">
+          <p v-if="nameError" id="price-list-new-name-error" class="text-sm text-error">{{ nameError }}</p>
+          <UInput id="price-list-new-name" v-model="newName" class="w-full"
+            placeholder="Наименование прайс-листа" :disabled="busy || loading"
+            :color="nameError ? 'error' : undefined"
+            :aria-invalid="!!nameError"
+            :aria-describedby="nameError ? 'price-list-new-name-error' : undefined" />
+        </div>
+        <UButton type="submit" :loading="busy && !loading && !dialogOpen && !deleting" :disabled="busy || loading">Создать</UButton>
+      </div>
+    </form>
+    <div v-if="loading" class="flex items-center gap-2 py-2 text-sm text-gray-500">
+      <UIcon name="i-heroicons-arrow-path" class="h-5 w-5 animate-spin text-emerald-600" />
+      <span>Загрузка прайс-листов…</span>
+    </div>
     <UButton v-else-if="failed" variant="soft" @click="load">Повторить загрузку</UButton>
     <template v-else>
       <ul v-if="lists.length" class="space-y-3">
         <li v-for="list in lists" :key="list.id"
-          class="flex flex-wrap gap-2 items-center rounded-md border border-gray-100 bg-gray-50/80 p-3">
+          class="flex flex-wrap gap-2 items-center rounded-md border border-gray-100 bg-gray-50/80 p-3 cursor-pointer hover:bg-gray-100"
+          @click="openList(list, true)">
           <span class="flex-1 min-w-32 text-sm break-words">{{ list.name }}</span>
-          <UButton size="sm" variant="soft" color="neutral" :disabled="busy" @click="edit(list)">Редактировать</UButton>
-          <UButton size="sm" variant="ghost" color="error" :disabled="busy" @click="deleting = list">Удалить</UButton>
+          <UButton size="sm" variant="soft" color="neutral" :disabled="busy" @click.stop="openList(list, false)">Редактировать</UButton>
+          <UButton size="sm" variant="ghost" color="error" :disabled="busy" @click.stop="deleting = list">Удалить</UButton>
         </li>
       </ul>
       <p v-else class="text-sm text-gray-500">Прайс-листов пока нет.</p>
-      <form class="flex flex-wrap gap-2 items-end" @submit.prevent="create">
-        <UFormField label="Новый прайс-лист" class="flex-1 min-w-44">
-          <UInput v-model="newName" class="w-full" placeholder="Наименование прайс-листа" :disabled="busy" />
-        </UFormField>
-        <UButton type="submit" :loading="busy && !draft && !deleting" :disabled="!newName.trim() || busy">Создать</UButton>
-      </form>
     </template>
 
-    <UModal :open="!!draft" title="Прайс-лист" :ui="{ content: 'sm:max-w-6xl' }"
-      :dismissible="!busy" :close="!busy" @update:open="open => { if (!open && !busy) draft = undefined }">
+    <UModal :open="dialogOpen" :title="viewing ? 'Просмотр прайс-листа' : 'Прайс-лист'" :ui="{ content: 'sm:max-w-6xl' }"
+      :dismissible="!busy" :close="!busy" @update:open="open => { if (!busy) dialogOpen = open }">
       <template #body>
-        <form v-if="draft" id="price-list-form" @submit.prevent="save">
+        <div v-if="draft && viewing" class="space-y-4">
+          <div>
+            <p class="text-sm font-medium text-gray-700">Наименование прайс-листа</p>
+            <p class="mt-1 text-sm text-gray-900 break-words">{{ draft.name }}</p>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="min-w-[850px] w-full border-separate border-spacing-1.5 text-sm text-left">
+              <thead>
+                <tr>
+                  <th class="w-1/6">Код товара (система учета)</th>
+                  <th class="w-1/6">Артикул</th>
+                  <th>Наименование</th>
+                  <th class="w-1/6">Цена за ед. измерения</th>
+                  <th class="w-1/6">Цена акциза за ед. измерения</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(item, index) in draft.items" :key="index">
+                  <td class="px-1 py-1.5 break-words">{{ item.accounting_code || '—' }}</td>
+                  <td class="px-1 py-1.5 break-words">{{ item.article || '—' }}</td>
+                  <td class="px-1 py-1.5 break-words">{{ item.name }}</td>
+                  <td class="px-1 py-1.5">{{ money.format(item.price) }}</td>
+                  <td class="px-1 py-1.5">{{ money.format(item.excise) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <form v-else-if="draft" id="price-list-form" @submit.prevent="save">
           <fieldset :disabled="busy" class="min-w-0 space-y-4">
             <UFormField label="Наименование прайс-листа">
               <UInput v-model="draft.name" required class="w-full" />
@@ -151,8 +220,9 @@ function remove() {
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-3">
-          <UButton variant="outline" color="neutral" :disabled="busy" @click="draft = undefined">Закрыть</UButton>
-          <UButton type="submit" form="price-list-form" :loading="busy" :disabled="!draft?.name.trim() || !draft.items.length">Сохранить</UButton>
+          <UButton variant="outline" color="neutral" :disabled="busy" @click="closeDraft">Закрыть</UButton>
+          <UButton v-if="viewing && draft" :disabled="busy" @click="viewing = false">Редактировать</UButton>
+          <UButton v-else type="submit" form="price-list-form" :loading="busy" :disabled="!draft?.name.trim() || !draft.items.length">Сохранить</UButton>
         </div>
       </template>
     </UModal>

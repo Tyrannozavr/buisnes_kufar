@@ -6,9 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.db.dependencies import async_db_dep
 from app.core.config import settings
-from app.api.authentication.dependencies import get_current_user
 from app_logging.logger import logger
-from app.api.authentication.models.user import User
 from app.api.company.trade_activity_guards import require_not_logistics_company
 from app.api.purchases.dependencies import (
 	deal_service_dep_annotated,
@@ -18,6 +16,7 @@ from app.api.purchases.dependencies import (
 	contract_condition_template_service_dep_annotated,
 	transport_document_service_dep_annotated,
 )
+from app.api.permissions import ActorDep, CompanyId, DealAccess
 from app.api.purchases.services import DealService, OnlySellerCanModifyDealError, DealChangeReviewForbiddenError, BuyerOrderUpdateForbiddenError
 from app.api.purchases.services.supply_contract import SupplyContractAlreadyExistsError
 from app.api.purchases.models import SupplyContractTemplateType
@@ -231,7 +230,7 @@ _DEAL_RESPONSE_EXAMPLE = {
 )
 async def create_deal(
     deal_data: DealCreate,
-    current_user: Annotated[User, Depends(get_current_user)],
+    company_id: CompanyId,
     deal_service: deal_service_dep_annotated
 ):
     """
@@ -241,12 +240,9 @@ async def create_deal(
     Автоматически генерируются номера заказов для обеих сторон.
     """
     # Получаем компанию пользователя
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
     
     try:
-        deal = await deal_service.create_deal(deal_data, company.id)
+        deal = await deal_service.create_deal(deal_data, company_id)
         if not deal:
             raise HTTPException(status_code=400, detail="Failed to create deal")
         return deal
@@ -255,13 +251,13 @@ async def create_deal(
     except HTTPException:
         raise
     except Exception as e:
-        logger.exception("Failed to create deal for company %s", company.id)
+        logger.exception("Failed to create deal for company %s", company_id)
         raise HTTPException(status_code=500, detail="Internal server error") from e
 
 
 @router.get("/buyer/deals", response_model=List[BuyerDealResponse], tags=["buyer", "orders", "list"])
 async def get_buyer_deals(
-    current_user: Annotated[User, Depends(get_current_user)],
+    company_id: CompanyId,
     deal_service: deal_service_dep_annotated,
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100)
@@ -272,11 +268,8 @@ async def get_buyer_deals(
     Возвращает список всех заказов, где текущий пользователь является покупателем.
     Включает информацию о поставщиках и статусах заказов.
     """
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
     
-    deals, total = await deal_service.get_buyer_deals(company.id, skip, limit)
+    deals, total = await deal_service.get_buyer_deals(company_id, skip, limit)
     
     # Преобразуем в формат для покупателя
     buyer_deals = []
@@ -303,7 +296,7 @@ async def get_buyer_deals(
 
 @router.get("/seller/deals", response_model=List[SellerDealResponse], tags=["seller", "orders", "list"])
 async def get_seller_deals(
-    current_user: Annotated[User, Depends(get_current_user)],
+    company_id: CompanyId,
     deal_service: deal_service_dep_annotated,
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100)
@@ -314,11 +307,8 @@ async def get_seller_deals(
     Возвращает список всех заказов, где текущий пользователь является продавцом.
     Включает информацию о покупателях и статусах заказов.
     """
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
     
-    deals, total = await deal_service.get_seller_deals(company.id, skip, limit)
+    deals, total = await deal_service.get_seller_deals(company_id, skip, limit)
     
     # Преобразуем в формат для продавца
     seller_deals = []
@@ -363,15 +353,12 @@ async def get_seller_deals(
 )
 async def get_deals_by_ids(
     body: DealIdsBody = Body(example={"ids": [1, 2, 3]}),
-    current_user: Annotated[User, Depends(get_current_user)] = ...,
+    company_id: CompanyId = ...,
     deal_service: deal_service_dep_annotated = ...,
 ):
     """Получение сделок по массиву ID (последние версии)."""
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
 
-    deals = await deal_service.get_deals_by_ids(body.ids, company.id)
+    deals = await deal_service.get_deals_by_ids(body.ids, company_id)
     return deals
 
 
@@ -392,26 +379,15 @@ async def get_deals_by_ids(
         404: {"description": "Заказ не найден или компания пользователя не участвует в сделке"},
     },
 )
-async def get_deal(
-    deal_id: int,
-    current_user: Annotated[User, Depends(get_current_user)],
-    deal_service: deal_service_dep_annotated
-):
+async def get_deal(deal: DealAccess):
     """
     Получение конкретного заказа по ID сделки.
 
     По умолчанию возвращает последнюю версию (`max(version)`).
     Возвращает детальную информацию о заказе включая все позиции и документы.
     Доступ только для участников сделки (покупателя или продавца).
+    Если в запросе указана роль, она должна совпадать с ролью компании.
     """
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
-    
-    deal = await deal_service.get_deal_by_id(deal_id, company.id)
-    if not deal:
-        raise HTTPException(status_code=404, detail="Deal not found")
-    
     return deal
 
 
@@ -424,18 +400,14 @@ async def get_deal(
 async def get_deal_document_context(
 	deal_id: int,
 	db: async_db_dep,
-	current_user: Annotated[User, Depends(get_current_user)],
-	deal_service: deal_service_dep_annotated,
+	company_id: CompanyId,
 ):
 	"""
 	Один пакет на заказ: реквизиты продавца и покупателя, их должностные лица
 	и адреса заполнения, перевозчики документов перевозки и сами эти документы.
 	Редактор забирает его один раз и дальше переключает бланки без новых запросов.
 	"""
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
-	context = await DocumentContextService(db).get_for_deal(deal_id, company.id)
+	context = await DocumentContextService(db).get_for_deal(deal_id, company_id)
 	if not context:
 		raise HTTPException(status_code=404, detail="Deal not found")
 	return context
@@ -468,7 +440,7 @@ async def get_deal_document_context(
 async def update_deal(
     deal_id: int,
     deal_data: DealUpdate,
-    current_user: Annotated[User, Depends(get_current_user)],
+    company_id: CompanyId,
     deal_service: deal_service_dep_annotated
 ):
     """
@@ -479,16 +451,13 @@ async def update_deal(
     допускаются `quantity >= 0`, `price >= 0`).
     Все изменения записываются в историю.
     """
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
 
     order_exists = await deal_service.get_order_by_id_only(deal_id)
     if not order_exists:
         raise HTTPException(status_code=404, detail="Deal not found")
 
     try:
-        deal = await deal_service.update_deal(deal_id, deal_data, company.id)
+        deal = await deal_service.update_deal(deal_id, deal_data, company_id)
     except OnlySellerCanModifyDealError:
         raise HTTPException(status_code=403, detail="Only seller can modify deal")
     except BuyerOrderUpdateForbiddenError as e:
@@ -556,7 +525,7 @@ class DeleteDealResponse(BaseModel):
 )
 async def delete_deal(
     deal_id: int = Path(..., description="ID сделки для удаления", example=123, gt=0),
-    current_user: Annotated[User, Depends(get_current_user)] = ...,
+    company_id: CompanyId = ...,
     deal_service: deal_service_dep_annotated = ...
 ):
     """
@@ -565,15 +534,9 @@ async def delete_deal(
     Удаляет все версии заказа по ID сделки. Доступно только для участников сделки
     (покупателя или продавца).
     """
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Company not found for this user"
-        )
     
     try:
-        deleted = await deal_service.delete_deal(deal_id, company.id)
+        deleted = await deal_service.delete_deal(deal_id, company_id)
     except OnlySellerCanModifyDealError:
         raise HTTPException(status_code=403, detail="Only seller can modify deal documents")
     if not deleted:
@@ -634,16 +597,13 @@ async def create_new_deal_version(
             },
         },
     ),
-    current_user: Annotated[User, Depends(get_current_user)] = ...,
+    company_id: CompanyId = ...,
     deal_service: deal_service_dep_annotated = ...,
 ):
     """Создает новую версию сделки, не затрагивая предыдущие версии, и применяет поля из тела запроса."""
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
 
     try:
-        new_version_deal = await deal_service.create_new_deal_version(deal_id, company.id, deal_data)
+        new_version_deal = await deal_service.create_new_deal_version(deal_id, company_id, deal_data)
     except OnlySellerCanModifyDealError:
         raise HTTPException(status_code=403, detail="Only seller can modify deal documents")
     except BuyerOrderUpdateForbiddenError as e:
@@ -693,16 +653,13 @@ class DeleteLastVersionDealResponse(BaseModel):
 )
 async def delete_last_deal_version(
     deal_id: int = Path(..., description="ID сделки", example=123, gt=0),
-    current_user: Annotated[User, Depends(get_current_user)] = ...,
+    company_id: CompanyId = ...,
     deal_service: deal_service_dep_annotated = ...,
 ):
     """Удаляет только последнюю версию сделки."""
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
 
     try:
-        deleted_version = await deal_service.delete_last_deal_version(deal_id, company.id)
+        deleted_version = await deal_service.delete_last_deal_version(deal_id, company_id)
     except DealChangeReviewForbiddenError:
         raise HTTPException(
             status_code=403,
@@ -725,14 +682,11 @@ async def delete_last_deal_version(
 )
 async def get_deal_change_review(
     deal_id: int = Path(..., description="ID сделки", gt=0),
-    current_user: Annotated[User, Depends(get_current_user)] = ...,
+    company_id: CompanyId = ...,
     deal_service: deal_service_dep_annotated = ...,
 ):
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
 
-    review = await deal_service.get_deal_change_review(deal_id, company.id)
+    review = await deal_service.get_deal_change_review(deal_id, company_id)
     if not review:
         raise HTTPException(status_code=404, detail="Deal not found or access denied")
     return review
@@ -751,14 +705,11 @@ class AcceptDealChangesResponse(BaseModel):
 )
 async def accept_deal_changes(
     deal_id: int = Path(..., description="ID сделки", gt=0),
-    current_user: Annotated[User, Depends(get_current_user)] = ...,
+    company_id: CompanyId = ...,
     deal_service: deal_service_dep_annotated = ...,
 ):
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
 
-    deal = await deal_service.accept_deal_changes(deal_id, company.id)
+    deal = await deal_service.accept_deal_changes(deal_id, company_id)
     if not deal:
         raise HTTPException(
             status_code=403,
@@ -781,15 +732,12 @@ class RejectDealChangesResponse(BaseModel):
 )
 async def reject_deal_changes(
     deal_id: int = Path(..., description="ID сделки", gt=0),
-    current_user: Annotated[User, Depends(get_current_user)] = ...,
+    company_id: CompanyId = ...,
     deal_service: deal_service_dep_annotated = ...,
 ):
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
 
     try:
-        deleted_version = await deal_service.reject_deal_changes(deal_id, company.id)
+        deleted_version = await deal_service.reject_deal_changes(deal_id, company_id)
     except DealChangeReviewForbiddenError:
         raise HTTPException(
             status_code=403,
@@ -806,7 +754,7 @@ async def reject_deal_changes(
 @router.post("/deals/{deal_id}/documents", tags=["documents", "upload", "files"])
 async def upload_document(
     deal_id: int,
-    current_user: Annotated[User, Depends(get_current_user)],
+    company_id: CompanyId,
     deal_service: deal_service_dep_annotated,
     document_type: str = Form(...),
     document_number: str = Form(None),
@@ -823,11 +771,8 @@ async def upload_document(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="S3 storage is not configured. Set S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY (and optionally S3_ENDPOINT_URL for R2/MinIO).",
         )
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
     try:
-        if not await deal_service.ensure_seller_can_modify_deal(deal_id, company.id):
+        if not await deal_service.ensure_seller_can_modify_deal(deal_id, company_id):
             raise HTTPException(status_code=404, detail="Deal not found or access denied")
     except OnlySellerCanModifyDealError:
         raise HTTPException(status_code=403, detail="Only seller can modify deal documents")
@@ -861,7 +806,7 @@ async def upload_document(
         original_filename=(file.filename or "").strip() or None,
     )
     try:
-        document = await deal_service.add_document(deal_id, document_data, file_path, company.id)
+        document = await deal_service.add_document(deal_id, document_data, file_path, company_id)
     except OnlySellerCanModifyDealError:
         raise HTTPException(status_code=403, detail="Only seller can modify deal documents")
     except Exception as e:
@@ -882,19 +827,16 @@ async def upload_document(
 )
 async def get_documents(
     deal_id: int,
-    current_user: Annotated[User, Depends(get_current_user)],
+    company_id: CompanyId,
     deal_service: deal_service_dep_annotated,
 ):
     """Получить список документов заказа."""
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
 
-    has_access = await deal_service.has_deal_access(deal_id, company.id)
+    has_access = await deal_service.has_deal_access(deal_id, company_id)
     if not has_access:
         raise HTTPException(status_code=404, detail="Deal not found or access denied")
 
-    documents = await deal_service.get_documents(deal_id, company.id)
+    documents = await deal_service.get_documents(deal_id, company_id)
 
     # Возвращаем уже нормализованные DTO, чтобы избежать падений на сериализации ORM-объектов.
     return [
@@ -919,17 +861,14 @@ async def get_documents(
 
 async def _serve_deal_docx(
 	deal_id: int,
-	current_user: Annotated[User, Depends(get_current_user)],
+	company_id: int,
 	deal_service: DealService,
 	*,
 	template_filename: str,
 	attachment_prefix: str,
 ) -> Response:
 	"""Общая выдача .docx по шаблону из DOCX_TEMPLATES_DIR и контексту сделки."""
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
-	deal = await deal_service.get_deal_by_id(deal_id, company.id)
+	deal = await deal_service.get_deal_by_id(deal_id, company_id)
 	if not deal:
 		raise HTTPException(status_code=404, detail="Deal not found")
 	context = build_deal_docx_context(deal)
@@ -968,12 +907,12 @@ async def _serve_deal_docx(
 )
 async def download_order_docx(
 	deal_id: DealGeneratedDownloadId,
-	current_user: Annotated[User, Depends(get_current_user)],
+	company_id: CompanyId,
 	deal_service: deal_service_dep_annotated,
 ):
 	return await _serve_deal_docx(
 		deal_id,
-		current_user,
+		company_id,
 		deal_service,
 		template_filename=ORDER_DOCX_FILENAME,
 		attachment_prefix="order",
@@ -992,12 +931,12 @@ async def download_order_docx(
 )
 async def download_bill_docx(
 	deal_id: DealGeneratedDownloadId,
-	current_user: Annotated[User, Depends(get_current_user)],
+	company_id: CompanyId,
 	deal_service: deal_service_dep_annotated,
 ):
 	return await _serve_deal_docx(
 		deal_id,
-		current_user,
+		company_id,
 		deal_service,
 		template_filename=BILL_DOCX_FILENAME,
 		attachment_prefix="bill",
@@ -1016,12 +955,12 @@ async def download_bill_docx(
 )
 async def download_bill_contract_docx(
 	deal_id: DealGeneratedDownloadId,
-	current_user: Annotated[User, Depends(get_current_user)],
+	company_id: CompanyId,
 	deal_service: deal_service_dep_annotated,
 ):
 	return await _serve_deal_docx(
 		deal_id,
-		current_user,
+		company_id,
 		deal_service,
 		template_filename=BILL_CONTRACT_DOCX_FILENAME,
 		attachment_prefix="bill-contract",
@@ -1040,12 +979,12 @@ async def download_bill_contract_docx(
 )
 async def download_bill_offer_docx(
 	deal_id: DealGeneratedDownloadId,
-	current_user: Annotated[User, Depends(get_current_user)],
+	company_id: CompanyId,
 	deal_service: deal_service_dep_annotated,
 ):
 	return await _serve_deal_docx(
 		deal_id,
-		current_user,
+		company_id,
 		deal_service,
 		template_filename=BILL_OFFER_DOCX_FILENAME,
 		attachment_prefix="bill-offer",
@@ -1064,12 +1003,12 @@ async def download_bill_offer_docx(
 )
 async def download_supply_contract_docx(
 	deal_id: DealGeneratedDownloadId,
-	current_user: Annotated[User, Depends(get_current_user)],
+	company_id: CompanyId,
 	deal_service: deal_service_dep_annotated,
 ):
 	return await _serve_deal_docx(
 		deal_id,
-		current_user,
+		company_id,
 		deal_service,
 		template_filename=SUPPLY_CONTRACT_DOCX_FILENAME,
 		attachment_prefix="supply-contract",
@@ -1078,17 +1017,14 @@ async def download_supply_contract_docx(
 
 async def _serve_deal_pdf(
 	deal_id: int,
-	current_user: Annotated[User, Depends(get_current_user)],
+	company_id: int,
 	deal_service: DealService,
 	*,
 	template_filename: str,
 	attachment_prefix: str,
 ) -> Response:
 	"""Тот же контент, что .docx, конвертированный в PDF через Gotenberg (LibreOffice)."""
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
-	deal = await deal_service.get_deal_by_id(deal_id, company.id)
+	deal = await deal_service.get_deal_by_id(deal_id, company_id)
 	if not deal:
 		raise HTTPException(status_code=404, detail="Deal not found")
 	if not (settings.GOTENBERG_URL and str(settings.GOTENBERG_URL).strip()):
@@ -1158,12 +1094,12 @@ async def _serve_deal_pdf(
 )
 async def download_order_pdf(
 	deal_id: DealGeneratedDownloadId,
-	current_user: Annotated[User, Depends(get_current_user)],
+	company_id: CompanyId,
 	deal_service: deal_service_dep_annotated,
 ):
 	return await _serve_deal_pdf(
 		deal_id,
-		current_user,
+		company_id,
 		deal_service,
 		template_filename=ORDER_DOCX_FILENAME,
 		attachment_prefix="order",
@@ -1182,12 +1118,12 @@ async def download_order_pdf(
 )
 async def download_bill_pdf(
 	deal_id: DealGeneratedDownloadId,
-	current_user: Annotated[User, Depends(get_current_user)],
+	company_id: CompanyId,
 	deal_service: deal_service_dep_annotated,
 ):
 	return await _serve_deal_pdf(
 		deal_id,
-		current_user,
+		company_id,
 		deal_service,
 		template_filename=BILL_DOCX_FILENAME,
 		attachment_prefix="bill",
@@ -1206,12 +1142,12 @@ async def download_bill_pdf(
 )
 async def download_bill_contract_pdf(
 	deal_id: DealGeneratedDownloadId,
-	current_user: Annotated[User, Depends(get_current_user)],
+	company_id: CompanyId,
 	deal_service: deal_service_dep_annotated,
 ):
 	return await _serve_deal_pdf(
 		deal_id,
-		current_user,
+		company_id,
 		deal_service,
 		template_filename=BILL_CONTRACT_DOCX_FILENAME,
 		attachment_prefix="bill-contract",
@@ -1230,12 +1166,12 @@ async def download_bill_contract_pdf(
 )
 async def download_bill_offer_pdf(
 	deal_id: DealGeneratedDownloadId,
-	current_user: Annotated[User, Depends(get_current_user)],
+	company_id: CompanyId,
 	deal_service: deal_service_dep_annotated,
 ):
 	return await _serve_deal_pdf(
 		deal_id,
-		current_user,
+		company_id,
 		deal_service,
 		template_filename=BILL_OFFER_DOCX_FILENAME,
 		attachment_prefix="bill-offer",
@@ -1254,12 +1190,12 @@ async def download_bill_offer_pdf(
 )
 async def download_supply_contract_pdf(
 	deal_id: DealGeneratedDownloadId,
-	current_user: Annotated[User, Depends(get_current_user)],
+	company_id: CompanyId,
 	deal_service: deal_service_dep_annotated,
 ):
 	return await _serve_deal_pdf(
 		deal_id,
-		current_user,
+		company_id,
 		deal_service,
 		template_filename=SUPPLY_CONTRACT_DOCX_FILENAME,
 		attachment_prefix="supply-contract",
@@ -1281,7 +1217,7 @@ async def download_document(
     document_id: int,
     redirect: bool = Query(True, description="If true, redirect to URL"),
     stream: bool = Query(False, description="If true, stream file through backend (no presigned URL)"),
-    current_user: Annotated[User, Depends(get_current_user)] = ...,
+    company_id: CompanyId = ...,
     deal_service: deal_service_dep_annotated = ...,
 ):
     """Скачать документ: stream=True — через backend, иначе presigned URL."""
@@ -1290,10 +1226,7 @@ async def download_document(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="S3 storage is not configured.",
         )
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found")
-    doc = await deal_service.get_document(deal_id, document_id, company.id)
+    doc = await deal_service.get_document(deal_id, document_id, company_id)
     if not doc or not doc.document_file_path:
         raise HTTPException(status_code=404, detail="Document not found or has no file")
 
@@ -1329,25 +1262,22 @@ async def download_document(
 async def delete_document(
     deal_id: int,
     document_id: int,
-    current_user: Annotated[User, Depends(get_current_user)] = ...,
+    company_id: CompanyId = ...,
     deal_service: deal_service_dep_annotated = ...,
     background_tasks: BackgroundTasks = ...,
 ):
     """Удалить документ (файл в S3 и запись в БД)."""
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found")
     try:
-        if not await deal_service.ensure_seller_can_modify_deal(deal_id, company.id):
+        if not await deal_service.ensure_seller_can_modify_deal(deal_id, company_id):
             raise HTTPException(status_code=404, detail="Deal not found or access denied")
     except OnlySellerCanModifyDealError:
         raise HTTPException(status_code=403, detail="Only seller can modify deal documents")
-    doc = await deal_service.get_document(deal_id, document_id, company.id)
+    doc = await deal_service.get_document(deal_id, document_id, company_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     s3_key = doc.document_file_path if settings.S3_ENABLED else None
     try:
-        deleted = await deal_service.delete_document(deal_id, document_id, company.id)
+        deleted = await deal_service.delete_document(deal_id, document_id, company_id)
     except OnlySellerCanModifyDealError:
         raise HTTPException(status_code=403, detail="Only seller can modify deal documents")
     if not deleted:
@@ -1377,21 +1307,18 @@ async def delete_document(
 async def create_bill(
     deal_id: int,
     body: DocumentNumberDateRequest | None = Body(default=None),
-    current_user: Annotated[User, Depends(get_current_user)] = ...,
+    company_id: CompanyId = ...,
     deal_service: deal_service_dep_annotated = ...
 ):
     """
     Генерирует и присваивает номер счета и дату заказу.
     Номер: маска 00001, ежегодное обнуление. Дата — из body или текущая.
     """
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
     try:
         replace = bool(body and body.replace)
         result = await deal_service.assign_bill(
             deal_id,
-            company.id,
+            company_id,
             body.date if (body and body.date) else None,
             replace=replace,
         )
@@ -1411,16 +1338,13 @@ async def create_bill(
 async def create_transport_contract(
     deal_id: int,
     body: TransportContractAssignRequest | None = Body(default=None),
-    current_user: Annotated[User, Depends(get_current_user)] = ...,
+    company_id: CompanyId = ...,
     deal_service: deal_service_dep_annotated = ...,
 ):
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
     try:
         result = await deal_service.assign_transport_contract(
             deal_id,
-            company.id,
+            company_id,
             body.date if (body and body.date) else None,
             body.number if body else None,
         )
@@ -1443,18 +1367,15 @@ async def list_transport_documents(
 		...,
 		description="carriage_contract | expedition_contract",
 	),
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	transport_document_service: transport_document_service_dep_annotated = ...,
 ):
 	from app.api.purchases.services.transport_document import TransportDocumentValidationError
 
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 	try:
 		return await transport_document_service.list_for_picker(
-			company.id,
+			company_id,
 			carrier_company_id=carrier_company_id,
 			doc_type=doc_type,
 		)
@@ -1472,18 +1393,15 @@ async def get_transport_document_next_number(
 	doc_type: str = Query(...),
 	carrier_company_id: int = Query(..., gt=0),
 	parent_id: Optional[int] = Query(None, gt=0),
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	transport_document_service: transport_document_service_dep_annotated = ...,
 ):
 	from app.api.purchases.services.transport_document import TransportDocumentValidationError
 
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 	try:
 		return await transport_document_service.get_next_number(
-			company.id,
+			company_id,
 			doc_type=doc_type,
 			carrier_company_id=carrier_company_id,
 			parent_id=parent_id,
@@ -1500,7 +1418,7 @@ async def get_transport_document_next_number(
 )
 async def create_transport_document(
 	body: TransportDocumentCreate,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	transport_document_service: transport_document_service_dep_annotated = ...,
 ):
@@ -1509,11 +1427,8 @@ async def create_transport_document(
 		TransportDocumentValidationError,
 	)
 
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 	try:
-		return await transport_document_service.create(company.id, body)
+		return await transport_document_service.create(company_id, body)
 	except TransportDocumentValidationError as exc:
 		raise HTTPException(status_code=400, detail=exc.message) from exc
 	except TransportDocumentDuplicateError as exc:
@@ -1528,35 +1443,29 @@ async def create_transport_document(
 )
 async def get_transport_document(
 	document_id: int,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	transport_document_service: transport_document_service_dep_annotated = ...,
 ):
 	from app.api.purchases.services.transport_document import TransportDocumentAccessError
 
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 	try:
-		return await transport_document_service.get(document_id, company.id)
+		return await transport_document_service.get(document_id, company_id)
 	except TransportDocumentAccessError as exc:
 		raise HTTPException(status_code=404, detail=exc.message) from exc
 
 
 async def _render_transport_document_docx(
 	document_id: int,
-	current_user: User,
+	company_id: int,
 	deal_service: DealService,
 	transport_document_service,
 ) -> tuple[bytes, str, str]:
 	"""Доступ как у GET; возвращает (docx_bytes, attachment_stem, doc_type)."""
 	from app.api.purchases.services.transport_document import TransportDocumentAccessError
 
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 	try:
-		doc = await transport_document_service.get(document_id, company.id)
+		doc = await transport_document_service.get(document_id, company_id)
 	except TransportDocumentAccessError as exc:
 		raise HTTPException(status_code=404, detail=exc.message) from exc
 
@@ -1564,7 +1473,7 @@ async def _render_transport_document_docx(
 	parent_date = None
 	if doc.parent_id:
 		try:
-			parent = await transport_document_service.get(doc.parent_id, company.id)
+			parent = await transport_document_service.get(doc.parent_id, company_id)
 			parent_number = parent.number
 			parent_date = parent.date
 		except TransportDocumentAccessError:
@@ -1600,13 +1509,13 @@ async def _render_transport_document_docx(
 )
 async def download_transport_document_docx(
 	document_id: int,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	transport_document_service: transport_document_service_dep_annotated = ...,
 ):
 	content, stem, _doc_type = await _render_transport_document_docx(
 		document_id,
-		current_user,
+		company_id,
 		deal_service,
 		transport_document_service,
 	)
@@ -1636,7 +1545,7 @@ async def download_transport_document_docx(
 )
 async def download_transport_document_pdf(
 	document_id: int,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	transport_document_service: transport_document_service_dep_annotated = ...,
 ):
@@ -1647,7 +1556,7 @@ async def download_transport_document_pdf(
 		)
 	docx_bytes, stem, _doc_type = await _render_transport_document_docx(
 		document_id,
-		current_user,
+		company_id,
 		deal_service,
 		transport_document_service,
 	)
@@ -1695,7 +1604,7 @@ async def download_transport_document_pdf(
 async def update_transport_document(
 	document_id: int,
 	body: TransportDocumentUpdate,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	transport_document_service: transport_document_service_dep_annotated = ...,
 ):
@@ -1705,11 +1614,8 @@ async def update_transport_document(
 		TransportDocumentValidationError,
 	)
 
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 	try:
-		return await transport_document_service.update(document_id, company.id, body)
+		return await transport_document_service.update(document_id, company_id, body)
 	except TransportDocumentAccessError as e:
 		raise HTTPException(status_code=404, detail=e.message) from e
 	except TransportDocumentValidationError as e:
@@ -1727,17 +1633,14 @@ async def update_transport_document(
 async def bind_transport_document_to_deal(
 	deal_id: int,
 	body: TransportDocumentBindRequest,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	transport_document_service: transport_document_service_dep_annotated = ...,
 ):
 	from app.api.purchases.services.transport_document import TransportDocumentAccessError
 
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 	try:
-		return await transport_document_service.bind_to_deal(company.id, deal_id, body)
+		return await transport_document_service.bind_to_deal(company_id, deal_id, body)
 	except TransportDocumentAccessError as exc:
 		raise HTTPException(status_code=403, detail=exc.message) from exc
 
@@ -1750,17 +1653,14 @@ async def bind_transport_document_to_deal(
 )
 async def list_deal_transport_documents(
 	deal_id: int,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	transport_document_service: transport_document_service_dep_annotated = ...,
 ):
 	from app.api.purchases.services.transport_document import TransportDocumentAccessError
 
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 	try:
-		return await transport_document_service.list_for_deal(company.id, deal_id)
+		return await transport_document_service.list_for_deal(company_id, deal_id)
 	except TransportDocumentAccessError as exc:
 		raise HTTPException(status_code=404, detail=exc.message) from exc
 
@@ -1773,7 +1673,7 @@ async def list_deal_transport_documents(
 async def list_deal_fill_addresses(
 	deal_id: int,
 	db: async_db_dep,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	party: Literal["buyer", "seller"] = Query("buyer"),
 	kind: Literal["loading", "receiving"] = Query("receiving"),
@@ -1784,10 +1684,7 @@ async def list_deal_fill_addresses(
 		CompanyFillAddressRepository,
 	)
 
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
-	order = await deal_service.repository.get_order_by_id(deal_id, company.id)
+	order = await deal_service.repository.get_order_by_id(deal_id, company_id)
 	if not order:
 		raise HTTPException(status_code=404, detail="Deal not found")
 	target_id = order.buyer_company_id if party == "buyer" else order.seller_company_id
@@ -1815,19 +1712,16 @@ async def list_deal_fill_addresses(
 async def create_closing_document(
     deal_id: int,
     body: ClosingDocumentAssignRequest | None = Body(default=None),
-    current_user: Annotated[User, Depends(get_current_user)] = ...,
+    company_id: CompanyId = ...,
     deal_service: deal_service_dep_annotated = ...,
 ):
     from app.api.purchases.closing import ClosingConflict
 
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
     try:
         payload = body or ClosingDocumentAssignRequest()
         entry = await deal_service.append_closing_document(
             deal_id,
-            company.id,
+            company_id,
             doc_type=payload.doc_type,
             number=payload.number,
             date=payload.date,
@@ -1861,18 +1755,15 @@ async def create_closing_document(
 async def create_contract(
     deal_id: int,
     body: DocumentNumberDateRequest | None = Body(default=None),
-    current_user: Annotated[User, Depends(get_current_user)] = ...,
+    company_id: CompanyId = ...,
     deal_service: deal_service_dep_annotated = ...
 ):
     """
     Генерирует и присваивает номер договора и дату заказу.
     Номер: маска 00001, ежегодное обнуление. Дата — из body или текущая.
     """
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
     try:
-        result = await deal_service.assign_contract(deal_id, company.id, body.date if (body and body.date) else None)
+        result = await deal_service.assign_contract(deal_id, company_id, body.date if (body and body.date) else None)
     except OnlySellerCanModifyDealError:
         raise HTTPException(status_code=403, detail="Only seller can modify deal documents")
     if not result:
@@ -1893,19 +1784,16 @@ async def create_contract(
 async def create_supply_contract(
     deal_id: int,
     body: DocumentNumberDateRequest | None = Body(default=None),
-    current_user: Annotated[User, Depends(get_current_user)] = ...,
+    company_id: CompanyId = ...,
     deal_service: deal_service_dep_annotated = ...
 ):
     """
     Генерирует и присваивает номер и дату договора поставки заказу.
     Номер: маска 00001, ежегодное обнуление. Дата — из body или текущая.
     """
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
 
     try:
-        result = await deal_service.assign_supply_contract(deal_id, company.id, body.date if (body and body.date) else None)
+        result = await deal_service.assign_supply_contract(deal_id, company_id, body.date if (body and body.date) else None)
     except OnlySellerCanModifyDealError:
         raise HTTPException(status_code=403, detail="Only seller can modify deal documents")
     if not result:
@@ -1927,7 +1815,7 @@ async def create_supply_contract(
 )
 async def create_order_from_checkout(
     checkout_data: CheckoutRequest,
-    current_user: Annotated[User, Depends(get_current_user)],
+    actor: ActorDep,
     deal_service: deal_service_dep_annotated,
     background_tasks: BackgroundTasks,
 ):
@@ -1938,9 +1826,6 @@ async def create_order_from_checkout(
     создаёт отдельный заказ на каждую группу.
     Уведомление продавца в чате — в BackgroundTasks (не блокирует ответ).
     """
-    company = await deal_service.get_company_by_user_id(current_user.id)
-    if not company:
-        raise HTTPException(status_code=404, detail="Company not found for this user")
 
     checkout_dict = {
         "items": [item.dict() for item in checkout_data.items],
@@ -1950,13 +1835,13 @@ async def create_order_from_checkout(
     try:
         deals, pending_notifies = await deal_service.create_deals_from_checkout(
             checkout_dict,
-            company.id,
-            buyer_user_id=current_user.id,
+            actor.company_id,
+            buyer_user_id=actor.user_id,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        logger.exception("Checkout failed for company %s", company.id)
+        logger.exception("Checkout failed for company %s", actor.company_id)
         raise HTTPException(status_code=500, detail="Failed to create order from checkout") from e
     if not deals:
         raise HTTPException(status_code=400, detail="Failed to create order from checkout")
@@ -2007,19 +1892,16 @@ async def list_company_contracts(
 		gt=0,
 		description="ID контрагента; без параметра — все договоры компании",
 	),
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	company_contract_service: company_contract_service_dep_annotated = ...,
 	deal_service: deal_service_dep_annotated = ...,
 ):
 	"""Договоры текущей компании — для ЛК «Договоры» и диалога «Создать счет»."""
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 	if counterparty_company_id is not None:
 		return await company_contract_service.list_by_counterparty(
-			company.id, counterparty_company_id
+			company_id, counterparty_company_id
 		)
-	return await company_contract_service.list_for_company(company.id)
+	return await company_contract_service.list_for_company(company_id)
 
 
 @router.get(
@@ -2031,16 +1913,13 @@ async def list_company_contracts(
 async def get_company_contract_next_number(
 	relation: Literal["as_seller", "as_buyer"] = Query(default="as_seller"),
 	counterparty_company_id: int | None = Query(default=None, gt=0),
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	company_contract_service: company_contract_service_dep_annotated = ...,
 	deal_service: deal_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 	try:
 		return await company_contract_service.get_next_number(
-			company.id,
+			company_id,
 			relation=relation,
 			counterparty_company_id=counterparty_company_id,
 		)
@@ -2057,7 +1936,7 @@ async def get_company_contract_next_number(
 )
 async def create_company_contract(
 	body: CompanyContractCreate,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	company_contract_service: company_contract_service_dep_annotated = ...,
 	deal_service: deal_service_dep_annotated = ...,
 ):
@@ -2065,11 +1944,8 @@ async def create_company_contract(
 		CompanyContractDuplicateError,
 	)
 
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 	try:
-		return await company_contract_service.create(company.id, body)
+		return await company_contract_service.create(company_id, body)
 	except CompanyContractDuplicateError:
 		raise HTTPException(
 			status_code=409,
@@ -2088,7 +1964,7 @@ async def create_company_contract(
 async def update_company_contract(
 	contract_id: int = Path(..., gt=0),
 	body: CompanyContractUpdate = ...,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	company_contract_service: company_contract_service_dep_annotated = ...,
 	deal_service: deal_service_dep_annotated = ...,
 ):
@@ -2097,11 +1973,8 @@ async def update_company_contract(
 		CompanyContractDuplicateError,
 	)
 
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 	try:
-		return await company_contract_service.update(contract_id, company.id, body)
+		return await company_contract_service.update(contract_id, company_id, body)
 	except CompanyContractAccessError:
 		raise HTTPException(status_code=404, detail="Contract not found or access denied")
 	except CompanyContractDuplicateError:
@@ -2121,17 +1994,14 @@ async def update_company_contract(
 )
 async def delete_company_contract(
 	contract_id: int = Path(..., gt=0),
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	company_contract_service: company_contract_service_dep_annotated = ...,
 	deal_service: deal_service_dep_annotated = ...,
 ):
 	from app.api.purchases.services.company_contract import CompanyContractAccessError
 
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 	try:
-		await company_contract_service.delete(contract_id, company.id)
+		await company_contract_service.delete(contract_id, company_id)
 	except CompanyContractAccessError:
 		raise HTTPException(status_code=404, detail="Contract not found or access denied")
 	return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -2146,14 +2016,11 @@ async def delete_company_contract(
 async def supply_contract_exists(
 	seller_company_id: int = Query(..., gt=0),
 	buyer_company_id: int = Query(..., gt=0),
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	supply_contract_service: supply_contract_service_dep_annotated = ...,
 	deal_service: deal_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
-	if company.id not in (buyer_company_id, seller_company_id):
+	if company_id not in (buyer_company_id, seller_company_id):
 		raise HTTPException(status_code=403, detail="Access denied: your company is not buyer or seller of this pair")
 	return await supply_contract_service.exists_by_pair(buyer_company_id, seller_company_id)
 
@@ -2170,16 +2037,13 @@ async def supply_contract_exists(
 )
 async def create_supply_contract_entity(
 	body: SupplyContractCreate,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	supply_contract_service: supply_contract_service_dep_annotated = ...,
 	deal_service: deal_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 
 	try:
-		contract = await supply_contract_service.create_contract(company.id, body)
+		contract = await supply_contract_service.create_contract(company_id, body)
 	except SupplyContractAlreadyExistsError:
 		raise HTTPException(status_code=409, detail="Supply contract for this company pair already exists")
 
@@ -2200,19 +2064,16 @@ async def create_supply_contract_entity(
 )
 async def get_supply_contract_entity(
 	contract_id: int,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	supply_contract_service: supply_contract_service_dep_annotated = ...,
 	deal_service: deal_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 
 	contract_exists = await supply_contract_service.get_contract_by_id_only(contract_id)
 	if not contract_exists:
 		raise HTTPException(status_code=404, detail="Supply contract not found")
 
-	contract = await supply_contract_service.get_contract(contract_id, company.id)
+	contract = await supply_contract_service.get_contract(contract_id, company_id)
 	if not contract:
 		raise HTTPException(status_code=403, detail="Access denied: your company is not buyer or seller of this contract")
 	return contract
@@ -2231,19 +2092,16 @@ async def get_supply_contract_entity(
 async def update_supply_contract_entity(
 	contract_id: int,
 	body: SupplyContractUpdate,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	supply_contract_service: supply_contract_service_dep_annotated = ...,
 	deal_service: deal_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 
 	contract_exists = await supply_contract_service.get_contract_by_id_only(contract_id)
 	if not contract_exists:
 		raise HTTPException(status_code=404, detail="Supply contract not found")
 
-	contract = await supply_contract_service.update_contract(contract_id, company.id, body)
+	contract = await supply_contract_service.update_contract(contract_id, company_id, body)
 	if not contract:
 		raise HTTPException(status_code=403, detail="Access denied: your company is not buyer or seller of this contract")
 	return contract
@@ -2262,19 +2120,16 @@ async def update_supply_contract_entity(
 async def create_supply_specification(
 	contract_id: int,
 	body: SpecificationCreate | None = Body(default=None),
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	supply_contract_service: supply_contract_service_dep_annotated = ...,
 	deal_service: deal_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 
 	contract_exists = await supply_contract_service.get_contract_by_id_only(contract_id)
 	if not contract_exists:
 		raise HTTPException(status_code=404, detail="Supply contract not found")
 
-	spec = await supply_contract_service.create_specification(contract_id, company.id)
+	spec = await supply_contract_service.create_specification(contract_id, company_id)
 	if not spec:
 		raise HTTPException(status_code=403, detail="Access denied: your company is not buyer or seller of this contract")
 	return spec
@@ -2292,19 +2147,16 @@ async def create_supply_specification(
 )
 async def get_supply_specification(
 	spec_id: int,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	supply_contract_service: supply_contract_service_dep_annotated = ...,
 	deal_service: deal_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 
 	spec_exists = await supply_contract_service.get_specification_by_id_only(spec_id)
 	if not spec_exists:
 		raise HTTPException(status_code=404, detail="Specification not found")
 
-	spec = await supply_contract_service.get_specification(spec_id, company.id)
+	spec = await supply_contract_service.get_specification(spec_id, company_id)
 	if not spec:
 		raise HTTPException(status_code=403, detail="Access denied: your company is not buyer or seller of this specification")
 	return spec
@@ -2323,19 +2175,16 @@ async def get_supply_specification(
 async def update_supply_specification(
 	spec_id: int,
 	body: SpecificationUpdate,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	supply_contract_service: supply_contract_service_dep_annotated = ...,
 	deal_service: deal_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 
 	spec_exists = await supply_contract_service.get_specification_by_id_only(spec_id)
 	if not spec_exists:
 		raise HTTPException(status_code=404, detail="Specification not found")
 
-	spec = await supply_contract_service.update_specification(spec_id, company.id, body)
+	spec = await supply_contract_service.update_specification(spec_id, company_id, body)
 	if not spec:
 		raise HTTPException(status_code=403, detail="Access denied: your company is not buyer or seller of this specification")
 	return spec
@@ -2353,15 +2202,12 @@ async def update_supply_specification(
 async def bind_deal_supply_contract_entity(
 	deal_id: int,
 	body: BindSupplyContractToDealRequest,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	supply_contract_service: supply_contract_service_dep_annotated = ...,
 	deal_service: deal_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 
-	order = await deal_service.get_deal_by_id(deal_id, company.id)
+	order = await deal_service.get_deal_by_id(deal_id, company_id)
 	if not order:
 		raise HTTPException(status_code=404, detail="Deal not found or access denied")
 
@@ -2369,7 +2215,7 @@ async def bind_deal_supply_contract_entity(
 	if not contract:
 		raise HTTPException(status_code=404, detail="Supply contract not found")
 
-	ok = await supply_contract_service.bind_order_to_contract(deal_id, body.contract_id, company.id)
+	ok = await supply_contract_service.bind_order_to_contract(deal_id, body.contract_id, company_id)
 	if not ok:
 		raise HTTPException(status_code=403, detail="Access denied")
 
@@ -2388,15 +2234,12 @@ async def bind_deal_supply_contract_entity(
 async def bind_deal_supply_specification(
 	deal_id: int,
 	body: BindSupplySpecificationToDealRequest,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	supply_contract_service: supply_contract_service_dep_annotated = ...,
 	deal_service: deal_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 
-	order = await deal_service.get_deal_by_id(deal_id, company.id)
+	order = await deal_service.get_deal_by_id(deal_id, company_id)
 	if not order:
 		raise HTTPException(status_code=404, detail="Deal not found or access denied")
 
@@ -2404,7 +2247,7 @@ async def bind_deal_supply_specification(
 	if not spec:
 		raise HTTPException(status_code=404, detail="Specification not found")
 
-	ok = await supply_contract_service.bind_order_to_specification(deal_id, body.spec_id, company.id)
+	ok = await supply_contract_service.bind_order_to_specification(deal_id, body.spec_id, company_id)
 	if not ok:
 		raise HTTPException(status_code=403, detail="Access denied")
 
@@ -2429,16 +2272,13 @@ def _parse_template_type(raw_type: str) -> SupplyContractTemplateType:
 )
 async def list_supply_contract_templates(
 	type: str = Query(..., description="supply_contract | specification"),
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	supply_contract_template_service: supply_contract_template_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 
 	template_type = _parse_template_type(type)
-	return await supply_contract_template_service.list_templates(company.id, template_type)
+	return await supply_contract_template_service.list_templates(company_id, template_type)
 
 
 @router.get(
@@ -2450,16 +2290,13 @@ async def list_supply_contract_templates(
 )
 async def get_default_supply_contract_template(
 	type: str = Query(..., description="supply_contract | specification"),
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	supply_contract_template_service: supply_contract_template_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 
 	template_type = _parse_template_type(type)
-	template = await supply_contract_template_service.get_default_template(company.id, template_type)
+	template = await supply_contract_template_service.get_default_template(company_id, template_type)
 	if template is None:
 		raise HTTPException(status_code=404, detail="Default template not found")
 	return template
@@ -2476,15 +2313,12 @@ async def get_default_supply_contract_template(
 )
 async def get_supply_contract_template(
 	template_id: int,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	supply_contract_template_service: supply_contract_template_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 
-	template = await supply_contract_template_service.get_template(template_id, company.id)
+	template = await supply_contract_template_service.get_template(template_id, company_id)
 	if template is None:
 		raise HTTPException(status_code=404, detail="Template not found")
 	return template
@@ -2500,16 +2334,13 @@ async def get_supply_contract_template(
 )
 async def create_supply_contract_template(
 	body: SupplyContractTemplateCreate,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	supply_contract_template_service: supply_contract_template_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 
 	try:
-		return await supply_contract_template_service.create_template(company.id, body)
+		return await supply_contract_template_service.create_template(company_id, body)
 	except SupplyContractTemplateAlreadyExistsError:
 		raise HTTPException(status_code=409, detail="Template with this name already exists")
 	except ValueError as exc:
@@ -2529,16 +2360,13 @@ async def create_supply_contract_template(
 async def update_supply_contract_template(
 	template_id: int,
 	body: SupplyContractTemplateUpdate,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	supply_contract_template_service: supply_contract_template_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 
 	try:
-		template = await supply_contract_template_service.update_template(template_id, company.id, body)
+		template = await supply_contract_template_service.update_template(template_id, company_id, body)
 	except SupplyContractTemplateAlreadyExistsError:
 		raise HTTPException(status_code=409, detail="Template with this name already exists")
 	except ValueError as exc:
@@ -2558,15 +2386,12 @@ async def update_supply_contract_template(
 )
 async def delete_supply_contract_template(
 	template_id: int,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	supply_contract_template_service: supply_contract_template_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 
-	deleted = await supply_contract_template_service.delete_template(template_id, company.id)
+	deleted = await supply_contract_template_service.delete_template(template_id, company_id)
 	if not deleted:
 		raise HTTPException(status_code=404, detail="Template not found")
 	return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -2580,7 +2405,7 @@ async def delete_supply_contract_template(
 )
 async def list_contract_condition_templates(
 	type: Optional[str] = Query(None, description="bill_contract | bill_offer"),
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	contract_condition_template_service: contract_condition_template_service_dep_annotated = ...,
 ):
@@ -2588,11 +2413,8 @@ async def list_contract_condition_templates(
 		ContractConditionTemplateAlreadyExistsError,
 	)
 
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 	try:
-		return await contract_condition_template_service.list_templates(company.id, type)
+		return await contract_condition_template_service.list_templates(company_id, type)
 	except ValueError as exc:
 		raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -2605,15 +2427,12 @@ async def list_contract_condition_templates(
 )
 async def get_default_contract_condition_template(
 	type: str = Query(..., description="bill_contract | bill_offer"),
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	contract_condition_template_service: contract_condition_template_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 	try:
-		template = await contract_condition_template_service.get_default_template(company.id, type)
+		template = await contract_condition_template_service.get_default_template(company_id, type)
 	except ValueError as exc:
 		raise HTTPException(status_code=400, detail=str(exc)) from exc
 	if template is None:
@@ -2629,7 +2448,7 @@ async def get_default_contract_condition_template(
 )
 async def create_contract_condition_template(
 	body: ContractConditionTemplateCreate,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	contract_condition_template_service: contract_condition_template_service_dep_annotated = ...,
 ):
@@ -2637,11 +2456,8 @@ async def create_contract_condition_template(
 		ContractConditionTemplateAlreadyExistsError,
 	)
 
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 	try:
-		return await contract_condition_template_service.create_template(company.id, body)
+		return await contract_condition_template_service.create_template(company_id, body)
 	except ContractConditionTemplateAlreadyExistsError:
 		raise HTTPException(status_code=409, detail="Template with this name already exists")
 	except ValueError as exc:
@@ -2657,7 +2473,7 @@ async def create_contract_condition_template(
 async def update_contract_condition_template(
 	template_id: int,
 	body: ContractConditionTemplateUpdate,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	contract_condition_template_service: contract_condition_template_service_dep_annotated = ...,
 ):
@@ -2665,12 +2481,9 @@ async def update_contract_condition_template(
 		ContractConditionTemplateAlreadyExistsError,
 	)
 
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
 	try:
 		template = await contract_condition_template_service.update_template(
-			template_id, company.id, body
+			template_id, company_id, body
 		)
 	except ContractConditionTemplateAlreadyExistsError:
 		raise HTTPException(status_code=409, detail="Template with this name already exists")
@@ -2689,14 +2502,11 @@ async def update_contract_condition_template(
 )
 async def delete_contract_condition_template(
 	template_id: int,
-	current_user: Annotated[User, Depends(get_current_user)] = ...,
+	company_id: CompanyId = ...,
 	deal_service: deal_service_dep_annotated = ...,
 	contract_condition_template_service: contract_condition_template_service_dep_annotated = ...,
 ):
-	company = await deal_service.get_company_by_user_id(current_user.id)
-	if not company:
-		raise HTTPException(status_code=404, detail="Company not found for this user")
-	deleted = await contract_condition_template_service.delete_template(template_id, company.id)
+	deleted = await contract_condition_template_service.delete_template(template_id, company_id)
 	if not deleted:
 		raise HTTPException(status_code=404, detail="Template not found")
 	return Response(status_code=status.HTTP_204_NO_CONTENT)

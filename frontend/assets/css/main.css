@@ -2,6 +2,16 @@
 @import "@nuxt/ui";
 @import "./fonts.css";
 
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+
+button:disabled,
+[role="button"][aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
 /* Chrome/Firefox autofill: при тёмной теме ОС поля на localhost становятся чёрными */
 input:-webkit-autofill,
 input:-webkit-autofill:hover,

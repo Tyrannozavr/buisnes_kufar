@@ -4,6 +4,7 @@ import { useQueryCache } from "@pinia/colada";
 import { useDeals } from '~/composables/useDeals';
 import { disconnectChatPresence } from '~/composables/useChatPresence';
 import { useChatUnreadStore } from '~/stores/chatUnread';
+import { jwtCompanyId } from '~/permissions';
 
 interface UserState {
   isAuthenticated: boolean
@@ -40,7 +41,7 @@ export const useUserStore = defineStore('user', {
       this.companyName = tokenResponse.company_name
       this.companyLogo = tokenResponse.logo_url
       this.companySlug = tokenResponse.company_slug || ''
-      this.companyId = tokenResponse.company_id || 0
+      this.companyId = jwtCompanyId() || tokenResponse.company_id || 0
       
       console.log('👤 User state updated:', {
         isAuthenticated: this.isAuthenticated,

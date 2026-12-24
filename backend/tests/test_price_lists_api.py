@@ -128,6 +128,9 @@ async def test_manual_checkout_and_non_participant(async_client, checkout_contex
     assert deal["items"][0]["price"] is None
     url = f"{PURCHASES}/deals/{deal['id']}"
     selection = url + "/price-list"
+    assert (await async_client.get(url)).json()["role"] == "buyer"
+    assert (await async_client.get(url + "?role=buyer")).status_code == 200
+    assert (await async_client.get(url + "?role=seller")).status_code == 403
     checkout_context["current_user"] = seller
     payload = {"name": "Ручной", "items": [{"article": "", "name": item["productName"], "price": 25}]}
     entry = (await async_client.post(LISTS, json=payload)).json()
@@ -148,8 +151,17 @@ async def test_manual_checkout_and_non_participant(async_client, checkout_contex
         try:
             assert (await async_client.get(selection)).status_code == 404
             assert (await async_client.put(selection, json=body)).status_code == 404
+            assert (await async_client.get(url)).status_code == 404
+            assert (await async_client.get(url + "?role=seller")).status_code == 404
         finally:
             await db.delete(other)
             await db.flush()
             await db.delete(company)
             await db.commit()
+
+    checkout_context["current_user"] = seller
+    seller_deal = (await async_client.get(url)).json()
+    assert seller_deal["role"] == "seller"
+    assert (await async_client.get(url + "?role=seller")).status_code == 200
+    assert (await async_client.get(url + "?role=buyer")).status_code == 403
+    assert (await async_client.get(selection + "?role=buyer")).status_code == 403

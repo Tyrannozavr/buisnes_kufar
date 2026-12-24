@@ -4,6 +4,8 @@ import StarterKit from '@tiptap/starter-kit'
 import { TextAlign } from '@tiptap/extension-text-align'
 import { useCarriageApplicationBlank } from '~/composables/useCarriageApplicationBlank'
 import { DEFAULT_CARRIAGE_APPLICATION_EXTRA_TERMS } from '~/utils/carriageApplicationDefaults'
+import { useDeals } from '~/composables/useDeals'
+import { dealSide } from '~/permissions'
 
 /**
  * Правое меню заявки к договору (§3.2–§3.3).
@@ -28,6 +30,7 @@ const {
 } = useCarriageApplicationBlank()
 
 const route = useRoute()
+const { findDeal } = useDeals()
 const router = useRouter()
 const templateEditorOpen = ref(false)
 const editor = shallowRef<TiptapEditor | null>(null)
@@ -111,7 +114,7 @@ const openShipments = () => {
 
 const openParentContract = () => {
 	if (!parentId.value || !dealId.value) return
-	const role = String(route.query.role || 'seller')
+	const role = dealSide(findDeal(Number(dealId.value))) || 'buyer'
 	void router.push({
 		path: '/profile/editor',
 		query: {

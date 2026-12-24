@@ -10,6 +10,7 @@ import type { DropdownMenuItem } from "@nuxt/ui"
 import mammoth from "mammoth"
 import { Editor, TemplateElement } from "~/constants/keys"
 import { useSupplyContractTemplates } from "~/composables/useSupplyContractTemplates"
+import { canEditSellerDocuments } from "~/permissions"
 import type { SupplyContractTemplateType } from "~/types/supplyContractTemplate"
 import {
 	createSupplyContractFieldTokenHtml,
@@ -265,7 +266,7 @@ const saveSupplyContract = async () => {
 	if (!saved) return
 
 	selectedTemplateId.value = saved.id
-	if (dealId.value && route.query.role === 'seller') {
+	if (dealId.value && canEditSellerDocuments(currentDeal.value)) {
 		if (templateType === 'supply_contract') {
 			editSupplyContractText(dealId.value, contentHtml)
 		} else {

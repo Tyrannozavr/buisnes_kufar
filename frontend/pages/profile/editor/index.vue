@@ -19,7 +19,7 @@
 		<DocumentFullscreenShell v-slot="{ isFullscreen: documentFullscreen }">
 		<nav
 			v-show="!documentFullscreen"
-			class="mb-3 flex w-full flex-wrap gap-1 rounded-lg bg-elevated p-1"
+			class="mb-3 flex w-full flex-wrap gap-1 rounded-lg bg-elevated p-1 print:hidden"
 			aria-label="Документы сделки"
 		>
 			<button
@@ -161,7 +161,7 @@
 
 			<aside
 				v-if="showEditorMenu"
-				class="editor-menu-panel relative shrink-0 print:w-92"
+				class="editor-menu-panel relative shrink-0 print:hidden"
 				:class="editorMenuCollapsed ? 'w-10' : 'w-92'"
 			>
 				<div class="sticky flex flex-col gap-2" :class="documentFullscreen ? 'top-2' : 'top-26'">
@@ -538,17 +538,40 @@ onBeforeMount(() => {
 	activeTab.value = resolveLocationTab()
 })
 
+const isEditorPrintHotkey = (event: KeyboardEvent) => {
+	if (event.repeat || event.altKey) return false
+	if (!(event.ctrlKey || event.metaKey)) return false
+	return event.code === 'KeyP' || event.key.toLowerCase() === 'p'
+}
+
+const onEditorPrintHotkey = (event: KeyboardEvent) => {
+	if (!isEditorPrintHotkey(event)) return
+	event.preventDefault()
+	event.stopPropagation()
+	if (!showEditorMenu.value) {
+		useToast().add({
+			title: 'Нечего печатать',
+			description: 'Сначала откройте документ сделки',
+			color: 'warning',
+		})
+		return
+	}
+	window.dispatchEvent(new Event('editor:print'))
+}
+
 onMounted(async () => {
 	activeTab.value = resolveLocationTab()
 	clientReady.value = true
 	tabRouteSyncEnabled.value = true
 	editorMenuCollapsed.value = false
+	window.addEventListener('keydown', onEditorPrintHotkey, true)
 	await writeTabToRoute(currentTabId())
 	await nextTick()
 	startEditorFit()
 })
 
 onBeforeUnmount(() => {
+	window.removeEventListener('keydown', onEditorPrintHotkey, true)
 	editorFitObserver?.disconnect()
 	editorFitMutations?.disconnect()
 })

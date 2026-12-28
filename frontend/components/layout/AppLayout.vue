@@ -1,6 +1,9 @@
 <template>
   <!-- Приложение работает только в светлой теме (см. nuxt.config.ts). -->
-  <div class="min-h-screen bg-white text-gray-900 pt-14">
+  <div
+    class="min-h-screen bg-white text-gray-900 pt-14"
+    :class="editorLayout ? 'editor-layout' : ''"
+  >
     <AppHeader 
       :isSidebarOpen="isSidebarOpen"
       @update:isSidebarOpen="isSidebarOpen = $event"

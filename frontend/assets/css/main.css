@@ -65,6 +65,16 @@ body.editor-doc-fullscreen {
 	.editor-doc-pane .editor > .content > .page {
 		zoom: 1 !important;
 	}
+
+	.editor-layout {
+		padding-top: 0 !important;
+	}
+
+	.editor-layout > header,
+	.editor-layout > .bg-gray-50.border-b,
+	.editor-layout footer {
+		display: none !important;
+	}
 }
 
 @theme static {

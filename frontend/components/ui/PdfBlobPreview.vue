@@ -15,6 +15,11 @@ const pageUrls = ref<string[]>([])
 
 let renderId = 0
 let pdfDoc: PDFDocumentProxy | null = null
+let printIframe: HTMLIFrameElement | null = null
+let printCleanupTimer: ReturnType<typeof setTimeout> | undefined
+
+const PRINT_DPI = 300
+const CSS_DPI = 72
 
 async function destroyDoc() {
 	if (!pdfDoc) return
@@ -69,33 +74,98 @@ async function render() {
 	}
 }
 
-function print() {
-	if (!pageUrls.value.length) return
+function cleanupPrintIframe() {
+	if (printCleanupTimer) {
+		clearTimeout(printCleanupTimer)
+		printCleanupTimer = undefined
+	}
+	printIframe?.remove()
+	printIframe = null
+}
+
+function failPrint() {
+	cleanupPrintIframe()
+	useToast().add({ title: 'Не удалось открыть печать', color: 'warning' })
+}
+
+function createPrintIframe() {
+	cleanupPrintIframe()
 	const iframe = document.createElement('iframe')
 	iframe.setAttribute('aria-hidden', 'true')
+	iframe.setAttribute('title', 'Печать')
+	iframe.dataset.printSource = 'raster'
 	iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
 	document.body.appendChild(iframe)
-	const doc = iframe.contentDocument
-	if (!doc) {
-		iframe.remove()
-		useToast().add({ title: 'Не удалось открыть печать', color: 'warning' })
+	printIframe = iframe
+	return iframe
+}
+
+function triggerFramePrint(iframe: HTMLIFrameElement, onFail: () => void) {
+	const frameWindow = iframe.contentWindow
+	if (!frameWindow) {
+		onFail()
 		return
 	}
-	const images = pageUrls.value.map(src => `<img src="${src}" alt="">`).join('')
+	try {
+		frameWindow.addEventListener('afterprint', cleanupPrintIframe, { once: true })
+		frameWindow.focus()
+		frameWindow.print()
+		printCleanupTimer = setTimeout(cleanupPrintIframe, 60_000)
+	} catch {
+		onFail()
+	}
+}
+
+async function renderPrintPages() {
+	if (!props.src) throw new Error('Нет PDF')
+	let doc = pdfDoc
+	let owned = false
+	if (!doc) {
+		doc = await getDocument({ url: props.src }).promise
+		owned = true
+	}
+	try {
+		const urls: string[] = []
+		const scale = PRINT_DPI / CSS_DPI
+		let landscape = true
+		for (let n = 1; n <= doc.numPages; n++) {
+			const page = await doc.getPage(n)
+			const base = page.getViewport({ scale: 1 })
+			if (n === 1) landscape = base.width >= base.height
+			const viewport = page.getViewport({ scale })
+			const canvas = document.createElement('canvas')
+			canvas.width = Math.ceil(viewport.width)
+			canvas.height = Math.ceil(viewport.height)
+			const context = canvas.getContext('2d')
+			if (!context) throw new Error('Не удалось подготовить холст PDF')
+			await page.render({ canvasContext: context, viewport }).promise
+			urls.push(canvas.toDataURL('image/png'))
+		}
+		return { urls, landscape }
+	} finally {
+		if (owned) await doc.destroy()
+	}
+}
+
+function printRasterPages(urls: string[], landscape: boolean) {
+	const iframe = createPrintIframe()
+	const doc = iframe.contentDocument
+	if (!doc) {
+		failPrint()
+		return
+	}
+	const images = urls.map(src => `<img src="${src}" alt="">`).join('')
+	const pageSize = landscape ? 'A4 landscape' : 'A4 portrait'
 	doc.open()
 	doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Печать</title>
 <style>
-@page { margin: 8mm; }
+@page { size: ${pageSize}; margin: 0; }
 html, body { margin: 0; background: #fff; }
 img { display: block; width: 100%; height: auto; page-break-after: always; }
 img:last-child { page-break-after: auto; }
 </style></head><body>${images}</body></html>`)
 	doc.close()
-	const trigger = () => {
-		iframe.contentWindow?.focus()
-		iframe.contentWindow?.print()
-		setTimeout(() => iframe.remove(), 1500)
-	}
+	const trigger = () => triggerFramePrint(iframe, failPrint)
 	const imagesReady = [...doc.images]
 	if (!imagesReady.length || imagesReady.every(img => img.complete)) {
 		requestAnimationFrame(trigger)
@@ -112,11 +182,26 @@ img:last-child { page-break-after: auto; }
 	})
 }
 
+async function print() {
+	if (!props.src || !import.meta.client) return
+	try {
+		const { urls, landscape } = await renderPrintPages()
+		if (!urls.length) {
+			failPrint()
+			return
+		}
+		printRasterPages(urls, landscape)
+	} catch {
+		failPrint()
+	}
+}
+
 watch(() => props.src, () => { void render() })
 onMounted(() => { void render() })
 onUnmounted(() => {
 	renderId++
 	void destroyDoc()
+	cleanupPrintIframe()
 })
 
 defineExpose({ print })

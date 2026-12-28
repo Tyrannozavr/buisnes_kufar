@@ -45,6 +45,38 @@ select:-webkit-autofill:focus {
 	white-space: nowrap !important;
 }
 
+body.editor-doc-fullscreen {
+	overflow: hidden;
+}
+
+.editor-doc-pane {
+	--editor-fit: 1;
+}
+
+.editor-doc-pane .upd-paper,
+.editor-doc-pane .a4-page_container,
+.editor-doc-pane .editor > .content > .page {
+	zoom: var(--editor-fit);
+}
+
+@media print {
+	.editor-doc-pane .upd-paper,
+	.editor-doc-pane .a4-page_container,
+	.editor-doc-pane .editor > .content > .page {
+		zoom: 1 !important;
+	}
+
+	.editor-layout {
+		padding-top: 0 !important;
+	}
+
+	.editor-layout > header,
+	.editor-layout > .bg-gray-50.border-b,
+	.editor-layout footer {
+		display: none !important;
+	}
+}
+
 @theme static {
   --font-sans: 'Public Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 

@@ -291,7 +291,7 @@ watch(
 			class="mx-auto px-2 pt-1 pb-4 md:px-0"
 			:class="dealsTableLayout() ? 'w-full max-w-full' : 'container'"
 		>
-			<div class="pt-3 mb-5">
+			<div class="pt-3 mb-5" :class="route.path === '/profile/editor' ? 'print:hidden' : ''">
 				<Breadcrumbs :current-page-title="pageTitle" />
 			</div>
 
@@ -299,6 +299,7 @@ watch(
 			<div
 				v-if="!hideProfileSidebar"
 				class="md:hidden sticky top-14 z-40 -mx-2 px-2 mb-4"
+				:class="route.path === '/profile/editor' ? 'print:hidden' : ''"
 			>
 				<button
 					type="button"

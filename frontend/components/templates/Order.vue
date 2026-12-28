@@ -23,7 +23,7 @@ import OkeiUnitSelect from '~/components/company/OkeiUnitSelect.vue'
 const route = useRoute()
 const router = useRouter()
 const { deals, findDeal, deleteDeal, editProductList, editProductComments } = useDeals()
-const { applied, priceFor } = useOrderPrices()
+const { applied, priceFor, sellerDealId, requestPicker } = useOrderPrices()
 const { completeSave, saveState } = useSaveDeals()
 const openSaveChanges = useTypedState(Editor.OPEN_SAVE_CHANGES, () => ref(0))
 const { getOkeiCode } = useUnitsOfMeasurement()
@@ -236,6 +236,24 @@ const focusCellField = (event: MouseEvent) => {
 	)
 	if (field instanceof HTMLButtonElement) field.click()
 	else field?.focus()
+}
+
+/** Цена из прайса или ещё не задана — в ячейке не правится, выбор идёт через прайс-лист. */
+const isPriceLocked = (product: ProductsInOrder) =>
+	product.price == null || priceFor.value(product) != null
+
+const canOpenPricePicker = computed(() => Boolean(sellerDealId.value) && !isDisabled.value)
+
+const priceLabel = (product: ProductsInOrder) =>
+	product.price == null || !Number.isFinite(product.price) ? '—' : String(product.price)
+
+const onPriceCellClick = (event: MouseEvent, product: ProductsInOrder) => {
+	if (!isPriceLocked(product)) {
+		focusCellField(event)
+		return
+	}
+	if (!canOpenPricePicker.value) return
+	requestPicker()
 }
 
 //очистка формы
@@ -452,15 +470,24 @@ onMounted(() => {
           </td>
           <td
             class="border align-middle product-field-cell"
-            :class="cellClass(product, 'price')"
-            @click="focusCellField"
+            :class="[
+              cellClass(product, 'price'),
+              canOpenPricePicker && isPriceLocked(product) ? 'is-price-locked' : '',
+            ]"
+            :title="canOpenPricePicker && isPriceLocked(product) ? 'Цена задаётся прайс-листом' : undefined"
+            @click="onPriceCellClick($event, product)"
           >
             <input
-              :disabled="isDisabled || product.price == null || priceFor(product) != null"
+              v-if="!isDisabled && !isPriceLocked(product)"
               class="w-full min-w-0 px-1 text-center text-sm"
               aria-label="Цена"
               v-model.number="product.price"
             />
+            <span
+              v-else
+              class="price-value block w-full text-center text-sm"
+              :class="{ 'text-neutral-400': product.price == null }"
+            >{{ priceLabel(product) }}</span>
           </td>
           <td class="border align-middle" :class="cellClass(product, 'amount')">
             <span>{{ lineAmount(product)?.toFixed(2) }}</span>
@@ -691,6 +718,21 @@ textarea {
 	padding: 0;
 	cursor: text;
 	vertical-align: middle;
+}
+
+#products td.product-field-cell.is-price-locked {
+	cursor: pointer;
+}
+
+#products td.product-field-cell.is-price-locked:hover {
+	background-color: #fff7ed;
+}
+
+#products td.product-field-cell .price-value {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 2.5rem;
 }
 
 #products td.product-field-cell input,

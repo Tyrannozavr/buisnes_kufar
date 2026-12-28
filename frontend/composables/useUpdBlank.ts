@@ -125,7 +125,7 @@ export function useUpdBlank() {
 
 	function openOrder() {
 		void router.replace({
-			query: { ...route.query, tab: 'order' },
+			query: { ...route.query, tab: 'order', pickPrice: '1' },
 			hash: '#order',
 		})
 	}

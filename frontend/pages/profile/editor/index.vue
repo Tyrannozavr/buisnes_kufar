@@ -1,23 +1,25 @@
 <template>
 	<div>
 		<div
-			v-if="!isDealReady"
+			v-if="!isEditorReady"
 			class="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-neutral-500"
 		>
 			<UIcon
-				v-if="dealLoadPending"
+				v-if="dealLoadPending || !clientReady"
 				name="i-lucide-loader-circle"
 				class="size-10 animate-spin text-emerald-600"
 			/>
-			<p v-if="dealLoadPending">Загрузка сделки…</p>
+			<p v-if="dealLoadPending || !clientReady">Загрузка сделки…</p>
 			<p v-else-if="dealLoadFailed" class="text-center text-amber-700">
 				Не удалось загрузить сделку. Проверьте ссылку или обновите страницу.
 			</p>
 		</div>
 
 		<template v-else>
+		<DocumentFullscreenShell v-slot="{ isFullscreen: documentFullscreen }">
 		<nav
-			class="mb-3 flex w-full flex-wrap gap-1 rounded-lg bg-elevated p-1"
+			v-show="!documentFullscreen"
+			class="mb-3 flex w-full flex-wrap gap-1 rounded-lg bg-elevated p-1 print:hidden"
 			aria-label="Документы сделки"
 		>
 			<button
@@ -34,8 +36,19 @@
 			</button>
 		</nav>
 
-		<div class="flex gap-3">
-			<div class="min-w-0 flex-1 overflow-x-auto">
+		<div class="flex gap-2" :class="documentFullscreen ? 'min-h-0 flex-1' : ''">
+			<div
+				ref="editorDocPane"
+				class="editor-doc-pane min-w-0 flex-1 overflow-x-auto"
+				:class="documentFullscreen ? 'overflow-auto' : ''"
+			>
+				<div
+					v-if="canExpand"
+					class="mb-2 flex justify-end print:hidden"
+					data-no-print
+				>
+					<DocumentFullscreenButton />
+				</div>
 				<template v-if="activeTab === '0'">
 					<div id="order">
 						<A4Page>
@@ -146,12 +159,32 @@
 				</template>
 			</div>
 
-			<div v-if="showEditorMenu" class="w-92 shrink-0 justify-end">
-				<EditorMenu/>
-			</div>
+			<aside
+				v-if="showEditorMenu"
+				class="editor-menu-panel relative shrink-0 print:hidden"
+				:class="editorMenuCollapsed ? 'w-10' : 'w-92'"
+			>
+				<div class="sticky flex flex-col gap-2" :class="documentFullscreen ? 'top-2' : 'top-26'">
+					<UButton
+						class="print:hidden"
+						:class="editorMenuCollapsed ? 'self-center' : 'self-end'"
+						color="neutral"
+						variant="soft"
+						size="sm"
+						:icon="editorMenuCollapsed ? 'i-lucide-panel-right-open' : 'i-lucide-panel-right-close'"
+						:aria-label="editorMenuCollapsed ? 'Развернуть панель' : 'Свернуть панель'"
+						:aria-expanded="!editorMenuCollapsed"
+						@click="toggleEditorMenu"
+					/>
+					<div v-show="!editorMenuCollapsed">
+						<EditorMenu />
+					</div>
+				</div>
+			</aside>
 		</div>
 
 		<CreateBillFromSalesDialogs />
+		</DocumentFullscreenShell>
 		</template>
 	</div>
 </template>
@@ -171,6 +204,8 @@ import EditorMenu from '~/components/EditorMenu/index.vue'
 import CreateBillFromSalesDialogs from '~/components/EditorMenu/CreateBillFromSalesDialogs.vue'
 import { Editor } from '~/constants/keys'
 import A4Page from '~/components/ui/A4-page.vue'
+import DocumentFullscreenShell from '~/components/ui/DocumentFullscreenShell.vue'
+import DocumentFullscreenButton from '~/components/ui/DocumentFullscreenButton.vue'
 import { useDeals } from '~/composables/useDeals'
 import { useDocumentContextStore } from '~/stores/documentContext'
 import { useCreateBillFromSales } from '~/composables/useCreateBillFromSales'
@@ -199,7 +234,18 @@ const parseDealId = (): number => {
 const dealId = computed(() => parseDealId())
 const dealLoadPending = ref(true)
 const dealLoadFailed = ref(false)
-const isDealReady = computed(() => !dealLoadPending.value && !dealLoadFailed.value)
+/** Hash есть только в браузере: до onMounted не показываем вкладку «Заказ» по умолчанию. */
+const clientReady = ref(false)
+const isEditorReady = computed(
+	() => clientReady.value && !dealLoadPending.value && !dealLoadFailed.value,
+)
+
+const routeHash = (): string => {
+	if (import.meta.client && typeof window !== 'undefined' && window.location.hash) {
+		return window.location.hash
+	}
+	return route.hash
+}
 
 const resolveLocationTab = (): EditorTabId => {
 	// SPA: route.hash. Full reload: window.hash (на SSR hash пустой).
@@ -221,7 +267,9 @@ if (import.meta.client) {
 }
 
 const isDisabled = useTypedState(Editor.IS_DISABLED, () => ref(true))
+const { isFullscreen: documentFullscreen, canExpand } = useDocumentFullscreen()
 const loadDealTrigger = useTypedState(Editor.LOAD_DEAL_TRIGGER, () => ref(0))
+
 useTypedState(Editor.OPEN_SAVE_CHANGES, () => ref(0))
 const { ensureDealLoaded, findDeal, refreshDealFromServer } = useDeals()
 const documentContext = useDocumentContextStore()
@@ -244,7 +292,7 @@ const loadEditorDeal = async (id: number): Promise<void> => {
 		if (side && route.query.role !== side) {
 			await router.replace({
 				query: { ...route.query, role: side },
-				hash: route.hash,
+				hash: routeHash(),
 			})
 		}
 		try {
@@ -275,7 +323,7 @@ watch(
 			loadDealTrigger.value++
 			const query = { ...route.query }
 			delete query.billEdit
-			router.replace({ query, hash: route.hash })
+			router.replace({ query, hash: routeHash() })
 			return
 		}
 		isDisabled.value = true
@@ -309,6 +357,57 @@ const showEditorMenu = computed(() => {
 	if (activeTab.value === '3') return selectedClosing.value?.type === 'UPD'
 	return true
 })
+
+const editorMenuCollapsed = ref(false)
+const menuCollapsedBeforeFullscreen = ref(false)
+const editorDocPane = ref<HTMLElement>()
+let editorFitObserver: ResizeObserver | undefined
+let editorFitMutations: MutationObserver | undefined
+
+const updateEditorFit = () => {
+	const pane = editorDocPane.value
+	if (!pane) return
+	const page = pane.querySelector('.upd-paper, .a4-page_container, .editor > .content > .page') as HTMLElement | null
+	if (!page) {
+		pane.style.setProperty('--editor-fit', '1')
+		return
+	}
+	const previous = page.style.zoom
+	page.style.zoom = '1'
+	pane.style.setProperty('--editor-fit', '1')
+	const contentWidth = Math.max(pane.scrollWidth, page.getBoundingClientRect().width, 1)
+	page.style.zoom = previous
+	const next = Math.min(1, Math.max(0.4, pane.clientWidth / contentWidth))
+	pane.style.setProperty('--editor-fit', String(Number(next.toFixed(3))))
+}
+
+const startEditorFit = () => {
+	editorFitObserver?.disconnect()
+	editorFitMutations?.disconnect()
+	if (!editorDocPane.value || typeof ResizeObserver === 'undefined') return
+	editorFitObserver = new ResizeObserver(() => updateEditorFit())
+	editorFitObserver.observe(editorDocPane.value)
+	if (typeof MutationObserver !== 'undefined') {
+		editorFitMutations = new MutationObserver(() => updateEditorFit())
+		editorFitMutations.observe(editorDocPane.value, { childList: true, subtree: true })
+	}
+	updateEditorFit()
+}
+const toggleEditorMenu = () => {
+	editorMenuCollapsed.value = !editorMenuCollapsed.value
+}
+
+watch(
+	() => documentFullscreen.value,
+	(open) => {
+		if (open) {
+			menuCollapsedBeforeFullscreen.value = editorMenuCollapsed.value
+			editorMenuCollapsed.value = true
+			return
+		}
+		editorMenuCollapsed.value = menuCollapsedBeforeFullscreen.value
+	},
+)
 
 const billTabDisabledForBuyer = computed(() => isBuyerRole.value && !hasBill.value)
 
@@ -439,11 +538,51 @@ onBeforeMount(() => {
 	activeTab.value = resolveLocationTab()
 })
 
+const isEditorPrintHotkey = (event: KeyboardEvent) => {
+	if (event.repeat || event.altKey) return false
+	if (!(event.ctrlKey || event.metaKey)) return false
+	return event.code === 'KeyP' || event.key.toLowerCase() === 'p'
+}
+
+const onEditorPrintHotkey = (event: KeyboardEvent) => {
+	if (!isEditorPrintHotkey(event)) return
+	event.preventDefault()
+	event.stopPropagation()
+	if (!showEditorMenu.value) {
+		useToast().add({
+			title: 'Нечего печатать',
+			description: 'Сначала откройте документ сделки',
+			color: 'warning',
+		})
+		return
+	}
+	window.dispatchEvent(new Event('editor:print'))
+}
+
 onMounted(async () => {
 	activeTab.value = resolveLocationTab()
+	clientReady.value = true
 	tabRouteSyncEnabled.value = true
+	editorMenuCollapsed.value = false
+	window.addEventListener('keydown', onEditorPrintHotkey, true)
 	await writeTabToRoute(currentTabId())
+	await nextTick()
+	startEditorFit()
 })
+
+onBeforeUnmount(() => {
+	window.removeEventListener('keydown', onEditorPrintHotkey, true)
+	editorFitObserver?.disconnect()
+	editorFitMutations?.disconnect()
+})
+
+watch(
+	[() => activeTab.value, () => editorMenuCollapsed.value, () => documentFullscreen.value, isEditorReady],
+	async () => {
+		await nextTick()
+		startEditorFit()
+	},
+)
 
 watch(
 	() => activeTab.value,
@@ -486,5 +625,9 @@ watch(
 	background-color: var(--ui-bg-inverted);
 	color: var(--ui-text-inverted);
 	box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+}
+
+.editor-menu-panel {
+	transition: width 0.2s ease;
 }
 </style>

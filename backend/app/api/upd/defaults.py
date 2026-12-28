@@ -9,6 +9,7 @@ from app.api.company.models.company import Company
 from app.api.company.models.fill_address import CompanyFillAddress, FillAddressKind
 from app.api.purchases.models import Order, TransportDocument, TransportDocumentType, UnitOfMeasurement
 from app.api.purchases.pricing import PriceIndex
+from app.api.purchases.supply_contract_sync import load_order_supply_contract_entity
 
 from .schemas import Doc, Item, Party, UpdResponse
 
@@ -134,9 +135,11 @@ async def build_response(db: AsyncSession, order: Order, entry: dict, seller_vie
     roles = {p.role: initials(p.full_name) for p in people if p.role}
     director = roles.get("director", "")
     is_ip = seller.type == "ИП"
-    contract = order.supply_contract
-    number = contract.number if contract else order.supply_contracts_number
-    when = contract.date if contract else order.supply_contracts_date
+    # Та же сущность, что колонка «Договор поставки» в продажах: привязка заказа
+    # либо парный договор компаний, если заказ ещё не связан по FK.
+    contract = await load_order_supply_contract_entity(db, order)
+    number = (contract.number if contract else None) or order.supply_contracts_number
+    when = (contract.date if contract else None) or order.supply_contracts_date
     defaults = Doc(
         number=str(entry["number"]).zfill(6), date=date.fromisoformat(entry["date"][:10]),
         status=1 if order.amount_with_vat_rate else 2,

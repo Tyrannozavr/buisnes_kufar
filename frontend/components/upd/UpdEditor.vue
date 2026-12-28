@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import UpdSheet from './UpdSheet.vue'
 import DocumentEditOverlay from '~/components/ui/DocumentEditOverlay.vue'
+import PdfBlobPreview from '~/components/ui/PdfBlobPreview.vue'
 import { dialogLabels } from '../../utils/updForm'
 import { Editor } from '~/constants/keys'
 
@@ -32,16 +33,11 @@ const {
 const isDisabled = useTypedState(Editor.IS_DISABLED, () => ref(true))
 const sheetEditable = computed(() => Boolean(data.value?.can_edit && !busy.value && !isDisabled.value))
 
-const frame = ref<HTMLIFrameElement>()
+const previewPdf = ref<{ print: () => void }>()
 
 function printPdf() {
 	printRequested.value = false
-	try {
-		frame.value?.contentWindow?.print()
-	}
-	catch {
-		useToast().add({ title: 'Используйте кнопку печати в окне просмотра PDF.', color: 'warning' })
-	}
+	previewPdf.value?.print()
 }
 </script>
 
@@ -57,8 +53,8 @@ function printPdf() {
 			</div>
 		</div>
 		<template v-if="data?.document">
-			<div class="relative min-w-0 overflow-auto rounded-lg bg-neutral-100 p-3 dark:bg-neutral-800" lang="ru">
-				<UpdSheet :doc="data.document" :editable="sheetEditable" class="mx-auto xl:[zoom:0.8] print:[zoom:1]" @change="change" />
+			<div class="relative min-w-0 overflow-auto rounded-lg bg-neutral-100 px-1 py-2 dark:bg-neutral-800" lang="ru">
+				<UpdSheet :doc="data.document" :editable="sheetEditable" class="mx-auto" @change="change" />
 				<DocumentEditOverlay :enabled="Boolean(data.can_edit)" />
 			</div>
 			<UModal v-model:open="dialog" title="ДАННЫЕ ДОКУМЕНТА" :dismissible="!busy">
@@ -76,7 +72,13 @@ function printPdf() {
 			</UModal>
 			<UModal v-model:open="preview" title="Предварительный просмотр УПД" :ui="{ content: 'max-w-6xl' }">
 				<template #body>
-					<iframe v-if="pdf" ref="frame" :src="pdf" title="УПД в формате PDF" class="h-[70vh] w-full" @load="printRequested && printPdf()" />
+					<PdfBlobPreview
+						v-if="pdf"
+						ref="previewPdf"
+						:src="pdf"
+						class="max-h-[70vh]"
+						@ready="printRequested && printPdf()"
+					/>
 					<div class="mt-2 flex justify-end gap-2">
 						<UButton :href="pdf" target="_blank" label="Открыть PDF" variant="soft" />
 						<UButton label="Печать" icon="i-lucide-printer" @click="printPdf" />

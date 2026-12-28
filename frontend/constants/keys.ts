@@ -17,6 +17,8 @@ export const enum Editor {
 	IS_DISABLED = 'isDisabled',
 	/** Инкремент с плашки на бланке — то же действие, что кнопка «Редактировать» в меню */
 	DOCUMENT_EDIT_REQUEST = 'documentEditRequest',
+	/** Полноэкранный просмотр бланка в режиме редактирования */
+	DOCUMENT_FULLSCREEN = 'documentFullscreen',
 	CLEAR_STATE = 'clearState',
 	REMOVE_DEAL = 'removeDealState',
 	ACTIVE_TAB = 'activeTab',

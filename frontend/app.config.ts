@@ -16,15 +16,22 @@ export default defineAppConfig({
     selectMenu: {
       slots: {
         base: 'w-full min-w-0',
-        content: 'min-w-56 max-w-[min(100vw-2rem,28rem)]',
+        content: 'z-[80] min-w-56 max-w-[min(100vw-2rem,28rem)]',
         itemLabel: 'whitespace-normal break-words',
       },
     },
     select: {
       slots: {
         base: 'w-full min-w-0',
-        content: 'min-w-56 max-w-[min(100vw-2rem,28rem)]',
+        content: 'z-[80] min-w-56 max-w-[min(100vw-2rem,28rem)]',
         itemLabel: 'whitespace-normal break-words',
+      },
+    },
+    // Полноэкранный бланк редактора — z-60; диалоги сохранения должны быть выше.
+    modal: {
+      slots: {
+        overlay: 'z-[80]',
+        content: 'z-[80]',
       },
     },
     // Add dark mode configuration

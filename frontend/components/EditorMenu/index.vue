@@ -674,6 +674,13 @@ const resolvePrintRoot = (tab: string): HTMLElement | null => {
 }
 
 const printCurrentDocument = (tab: string) => {
+	if (!isDisabled.value) {
+		useToast().add({
+			title: tooltipPreviewExport.value || "Печать доступна в режиме просмотра",
+			color: "warning",
+		})
+		return
+	}
 	if (tab === "3") {
 		void exportUpdFile("print")
 		return
@@ -972,18 +979,24 @@ watch(dealIdForReview, (id) => {
 	}
 })
 
+const onEditorPrintRequest = () => {
+	printCurrentDocument(String(activeTab.value ?? ""))
+}
+
 onMounted(() => {
 	changeReviewPollTimer = setInterval(() => {
 		if (dealIdForReview.value > 0) {
 			void refetchChangeReview()
 		}
 	}, 15000)
+	window.addEventListener("editor:print", onEditorPrintRequest)
 })
 
 onUnmounted(() => {
 	if (changeReviewPollTimer) {
 		clearInterval(changeReviewPollTimer)
 	}
+	window.removeEventListener("editor:print", onEditorPrintRequest)
 })
 
 /** При pending-изменениях подтягиваем latest-версию с API в форму заказа. */

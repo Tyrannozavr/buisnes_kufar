@@ -161,23 +161,44 @@
 
 			<aside
 				v-if="showEditorMenu"
+				ref="editorMenuPanel"
 				class="editor-menu-panel relative shrink-0 print:hidden"
 				:class="editorMenuCollapsed ? 'w-10' : 'w-92'"
+				@transitionend="onEditorMenuTransitionEnd"
 			>
 				<div class="sticky flex flex-col gap-2" :class="documentFullscreen ? 'top-2' : 'top-26'">
-					<UButton
-						class="print:hidden"
-						:class="editorMenuCollapsed ? 'self-center' : 'self-end'"
-						color="neutral"
-						variant="soft"
-						size="sm"
-						:icon="editorMenuCollapsed ? 'i-lucide-panel-right-open' : 'i-lucide-panel-right-close'"
-						:aria-label="editorMenuCollapsed ? 'Развернуть панель' : 'Свернуть панель'"
-						:aria-expanded="!editorMenuCollapsed"
-						@click="toggleEditorMenu"
-					/>
+					<UTooltip
+						v-if="editorMenuCollapsed"
+						text="Показать панель"
+					>
+						<UButton
+							class="print:hidden self-center size-8 justify-center p-0"
+							color="neutral"
+							variant="soft"
+							size="sm"
+							icon="i-lucide-chevron-left"
+							aria-label="Показать панель"
+							:aria-expanded="false"
+							@click="toggleEditorMenu"
+						/>
+					</UTooltip>
 					<div v-show="!editorMenuCollapsed">
-						<EditorMenu />
+						<EditorMenu>
+							<template #toggle>
+								<UTooltip text="Свернуть панель">
+									<UButton
+										class="print:hidden size-8 justify-center p-0"
+										color="neutral"
+										variant="soft"
+										size="sm"
+										icon="i-lucide-chevron-right"
+										aria-label="Свернуть панель"
+										:aria-expanded="true"
+										@click="toggleEditorMenu"
+									/>
+								</UTooltip>
+							</template>
+						</EditorMenu>
 					</div>
 				</div>
 			</aside>
@@ -361,8 +382,10 @@ const showEditorMenu = computed(() => {
 const editorMenuCollapsed = ref(false)
 const menuCollapsedBeforeFullscreen = ref(false)
 const editorDocPane = ref<HTMLElement>()
+const editorMenuPanel = ref<HTMLElement>()
 let editorFitObserver: ResizeObserver | undefined
 let editorFitMutations: MutationObserver | undefined
+let editorFitTimer: ReturnType<typeof setTimeout> | undefined
 
 const updateEditorFit = () => {
 	const pane = editorDocPane.value
@@ -375,10 +398,32 @@ const updateEditorFit = () => {
 	const previous = page.style.zoom
 	page.style.zoom = '1'
 	pane.style.setProperty('--editor-fit', '1')
-	const contentWidth = Math.max(pane.scrollWidth, page.getBoundingClientRect().width, 1)
+	const naturalWidth = Math.max(page.getBoundingClientRect().width, page.offsetWidth, 1)
 	page.style.zoom = previous
-	const next = Math.min(1, Math.max(0.4, pane.clientWidth / contentWidth))
+	if (pane.clientWidth <= 0) {
+		pane.style.setProperty('--editor-fit', '1')
+		return
+	}
+	const gutter = 8
+	let next = Math.max(0.4, pane.clientWidth / (naturalWidth + gutter))
 	pane.style.setProperty('--editor-fit', String(Number(next.toFixed(3))))
+	const scroller = (page.closest('.overflow-auto, .overflow-x-auto') as HTMLElement | null) || pane
+	if (scroller.scrollWidth > scroller.clientWidth + 1) {
+		next = Math.max(0.4, next * (scroller.clientWidth / scroller.scrollWidth))
+		pane.style.setProperty('--editor-fit', String(Number(next.toFixed(3))))
+	}
+}
+
+const scheduleEditorFit = () => {
+	updateEditorFit()
+	if (editorFitTimer) clearTimeout(editorFitTimer)
+	editorFitTimer = setTimeout(() => updateEditorFit(), 240)
+}
+
+const onEditorMenuTransitionEnd = (event: TransitionEvent) => {
+	if (event.target !== editorMenuPanel.value) return
+	if (event.propertyName && event.propertyName !== 'width') return
+	updateEditorFit()
 }
 
 const startEditorFit = () => {
@@ -387,14 +432,17 @@ const startEditorFit = () => {
 	if (!editorDocPane.value || typeof ResizeObserver === 'undefined') return
 	editorFitObserver = new ResizeObserver(() => updateEditorFit())
 	editorFitObserver.observe(editorDocPane.value)
+	if (editorMenuPanel.value) editorFitObserver.observe(editorMenuPanel.value)
+	if (editorDocPane.value.parentElement) editorFitObserver.observe(editorDocPane.value.parentElement)
 	if (typeof MutationObserver !== 'undefined') {
 		editorFitMutations = new MutationObserver(() => updateEditorFit())
 		editorFitMutations.observe(editorDocPane.value, { childList: true, subtree: true })
 	}
-	updateEditorFit()
+	scheduleEditorFit()
 }
 const toggleEditorMenu = () => {
 	editorMenuCollapsed.value = !editorMenuCollapsed.value
+	void nextTick(() => scheduleEditorFit())
 }
 
 watch(
@@ -574,6 +622,7 @@ onBeforeUnmount(() => {
 	window.removeEventListener('keydown', onEditorPrintHotkey, true)
 	editorFitObserver?.disconnect()
 	editorFitMutations?.disconnect()
+	if (editorFitTimer) clearTimeout(editorFitTimer)
 })
 
 watch(
@@ -581,6 +630,7 @@ watch(
 	async () => {
 		await nextTick()
 		startEditorFit()
+		scheduleEditorFit()
 	},
 )
 

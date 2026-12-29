@@ -13,12 +13,7 @@
       @update:isSidebarOpen="isSidebarOpen = $event"
     />
     <main class="min-h-screen">
-      <div
-        class="mx-auto pt-2 pb-4"
-        :class="editorLayout
-          ? 'w-full max-w-none px-2'
-          : 'max-w-7xl px-4 sm:px-6 md:px-4 lg:px-8'"
-      >
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 md:px-4 lg:px-8 pt-2 pb-4">
         <slot />
       </div>
     </main>

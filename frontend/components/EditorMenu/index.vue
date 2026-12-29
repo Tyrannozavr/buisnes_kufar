@@ -1,12 +1,17 @@
 <template>
 	<div>
 		<UCard variant="subtle" class="top-26">
-			<p
+			<div
 				v-if="activeTab === '4' || activeTab === '6' || activeTab === '7'"
-				class="text-center text-sm text-neutral-500"
+				class="flex items-center gap-2"
 			>
-				Раздел в разработке.
-			</p>
+				<div v-if="$slots.toggle" class="shrink-0 print:hidden">
+					<slot name="toggle" />
+				</div>
+				<p class="flex-1 text-center text-sm text-neutral-500">
+					Раздел в разработке.
+				</p>
+			</div>
 			<div v-else class="flex flex-col gap-5">
 			<div v-if="canRespondToChanges" class="flex flex-col justify-between gap-5">
 				<p class="text-sm text-neutral-500 text-center px-1">
@@ -43,15 +48,20 @@
 				<p class="text-xs text-neutral-500 text-center px-1">
 					Сканы документа (фото/PDF) — в блоке «Фото/Сканы» ниже, отдельно от согласования заказа.
 				</p>
-				<UButton
-					label="Принять изменения"
-					icon="i-lucide-check"
-					color="success"
-					variant="solid"
-					class="w-full justify-center"
-					:loading="changeReviewActionLoading"
-					@click="confirm()"
-				/>
+				<div class="flex w-full items-center gap-2">
+					<div v-if="$slots.toggle" class="shrink-0 print:hidden">
+						<slot name="toggle" />
+					</div>
+					<UButton
+						label="Принять изменения"
+						icon="i-lucide-check"
+						color="success"
+						variant="solid"
+						class="min-w-0 flex-1 justify-center"
+						:loading="changeReviewActionLoading"
+						@click="confirm()"
+					/>
+				</div>
 				<UButton
 					label="Отклонить изменения"
 					icon="i-lucide-x"
@@ -64,7 +74,15 @@
 			</div>
 
 			<div v-else class="flex flex-col justify-between gap-5">
-				<InsertButtons v-if="!isHiddenForBuyer" />
+				<div
+					v-if="!isHiddenForBuyer || $slots.toggle"
+					class="flex w-full items-center gap-2"
+				>
+					<div v-if="$slots.toggle" class="shrink-0 print:hidden">
+						<slot name="toggle" />
+					</div>
+					<InsertButtons v-if="!isHiddenForBuyer" class="min-w-0 flex-1" />
+				</div>
 
 				<div v-if="!isHiddenForBuyer && isDisabled" class="flex flex-col gap-2">
 					<UTooltip

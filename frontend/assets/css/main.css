@@ -59,6 +59,12 @@ body.editor-doc-fullscreen {
 	zoom: var(--editor-fit);
 }
 
+.editor-doc-pane .a4-page_container,
+.editor-doc-pane .upd-paper {
+	margin-left: auto;
+	margin-right: auto;
+}
+
 @media print {
 	.editor-doc-pane .upd-paper,
 	.editor-doc-pane .a4-page_container,
